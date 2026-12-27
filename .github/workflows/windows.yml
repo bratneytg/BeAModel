@@ -24,21 +24,27 @@ jobs:
           $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           Start-Process windows/salida/BeAModel-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\BeAModel\BeAModel.exe"
-          # Sin -Wait: esperaría también al servidor, que se queda en marcha
-          function Arranca { $p = Start-Process $exe '--fondo' -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(90000)) { return 1 }; $p.ExitCode }
-          if (-not (Test-Path ([Environment]::GetFolderPath('Desktop') + '\BeAModel.lnk'))) { throw 'falta el icono del escritorio' }
-          if (Arranca) { throw 'no arranca' }
-          node windows/prueba.mjs
-          Start-Process windows/salida/BeAModel-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
-          if (Arranca) { throw 'no arranca tras reinstalar' }
-          if ((Invoke-RestMethod http://127.0.0.1:8770/api/auth/state).setup) { throw 'se perdieron los datos al reinstalar' }
-          node windows/prueba.mjs --despues
-          Start-Process "$env:LOCALAPPDATA\Programs\BeAModel\unins000.exe" '/VERYSILENT' -Wait; Start-Sleep 3
-          if (Get-Process BeAModelServidor -ErrorAction SilentlyContinue) { throw 'el servidor sigue vivo' }
-          'Instalar, usar, actualizar y desinstalar: bien'
+          # Pase lo que pase, el servidor se cierra: si queda vivo, el paso no termina y el fallo no se ve
+          try {
+            # Sin -Wait: esperaría también al servidor, que se queda en marcha
+            function Arranca { $p = Start-Process $exe '--fondo' -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(90000)) { return 1 }; $p.ExitCode }
+            if (-not (Test-Path ([Environment]::GetFolderPath('Desktop') + '\BeAModel.lnk'))) { throw 'falta el icono del escritorio' }
+            if (Arranca) { throw 'no arranca' }
+            node windows/prueba.mjs
+            Start-Process windows/salida/BeAModel-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+            if (Arranca) { throw 'no arranca tras reinstalar' }
+            if ((Invoke-RestMethod http://127.0.0.1:8770/api/auth/state).setup) { throw 'se perdieron los datos al reinstalar' }
+            node windows/prueba.mjs --despues
+            Start-Process "$env:LOCALAPPDATA\Programs\BeAModel\unins000.exe" '/VERYSILENT' -Wait; Start-Sleep 3
+            if (Get-Process BeAModelServidor -ErrorAction SilentlyContinue) { throw 'el servidor sigue vivo' }
+            'Instalar, usar, actualizar y desinstalar: bien'
+          } finally {
+            Get-Process BeAModelServidor, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
       - if: always()
         run: Get-Content "$env:LOCALAPPDATA\BeAModel\data\registro.txt" -ErrorAction SilentlyContinue
       - name: Publicar
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
