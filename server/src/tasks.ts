@@ -11,7 +11,7 @@ import { AppError, need } from './errors.ts';
 import { dropAssets, pathOf, readAsset, saveImage, saveRaw, type Asset } from './storage.ts';
 import { allModels, generateImage, generateVideo, pickModel } from './providers/index.ts';
 import { analyze } from './style.ts';
-import { fetchPublic, imagesFrom } from './links.ts';
+import { fetchPublic, fullSize, imagesFrom } from './links.ts';
 import { dims, ffmpeg, montage, poster, workdir, X264 } from './video.ts';
 
 const J = JSON.parse;
@@ -117,7 +117,7 @@ define('inspiracion', {
   lane: 'ia',
   async run(p: { id: string; url?: string }, c) {
     const x = need(one('SELECT * FROM inspirations WHERE id=? AND user_id=?', p.id, c.user)), st = settingsOf(c.user); let imgs: Buffer[] = [], name = x.name as string; const kept: string[] = []; try {
-    if (p.url) { const l = await imagesFrom(p.url); name = l.name; const keep = async (b: Buffer) => { const a = await saveImage(c.user, 'inspiracion', b, 'camera', 1600); kept.push(a.id); imgs.push(await readAsset(a.id)); }; if (l.direct) await keep(l.direct); for (const [i, u] of l.urls.entries()) { c.signal.throwIfAborted(); try { await keep((await fetchPublic(u)).body); } catch { /* una foto suelta puede fallar */ } c.progress(0.1 + (0.6 * i) / l.urls.length); } if (!imgs.length) throw new AppError(422, 'No se pudo descargar ninguna foto de ese enlace.'); } else imgs = await Promise.all((J(x.assets) as string[]).map(readAsset));
+    if (p.url) { const l = await imagesFrom(p.url); name = l.name; const keep = async (b: Buffer) => { const a = await saveImage(c.user, 'inspiracion', b); kept.push(a.id); imgs.push(await readAsset(a.id)); }; if (l.direct) await keep(l.direct); for (const [i, u] of l.urls.entries()) { c.signal.throwIfAborted(); for (const v of fullSize(u)) try { await keep((await fetchPublic(v)).body); break; } catch { /* se prueba la siguiente versión; una foto suelta puede fallar */ } c.progress(0.1 + (0.6 * i) / l.urls.length); } if (!imgs.length) throw new AppError(422, 'No se pudo descargar ninguna foto de ese enlace.'); } else imgs = await Promise.all((J(x.assets) as string[]).map(readAsset));
     // Las fotos de un enlace se guardan con la inspiración, pero no salen a ninguna IA salvo que se pida un prompt de una de ellas
     const m = st.privacy.externalAllowed && !p.url ? chooseModel(allModels(), st.engine, 'text') : undefined; if (m) activity(c.user, 'envio_externo', `${m.name}: fotos de inspiración para describir su estilo`); const a = await analyze(imgs, m?.id ?? null, c.signal); c.signal.throwIfAborted(); if (!run("UPDATE inspirations SET name=?,assets=?,analysis=?,status='lista',error=NULL WHERE id=?", name, p.url ? JSON.stringify(kept) : x.assets, JSON.stringify({ palette: a.palette, summary: a.summary, preset: a.preset }), p.id).changes) dropAssets(kept); changed(c.user, { entity: 'inspiration', id: p.id });
     } catch (e) { dropAssets(kept); throw e; }

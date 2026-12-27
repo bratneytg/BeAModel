@@ -23,6 +23,15 @@ export async function fetchPublic(raw: string, max = 15 * 1048576, hops = 4): Pr
 }
 const unesc = (s: string) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 export const metaImages = (h: string) => [...h.matchAll(/<meta[^>]+(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>/gi)].map((m) => /content=["']([^"']+)["']/i.exec(m[0])?.[1]).filter(Boolean).map((x) => unesc(x!));
+/** Las webs dan para compartir una versión recortada, reducida o con rótulos. Direcciones que se prueban por orden: primero la foto entera, al final la que dio la página. */
+export function fullSize(raw: string): string[] {
+  let u: URL; try { u = new URL(raw); } catch { return [raw]; } const out: string[] = [], add = (f: (x: URL) => void) => { const x = new URL(u); f(x); if (x.href !== u.href) out.push(x.href); };
+  if (u.hostname === 'i.pinimg.com') { const size = /^\/(?:originals|\d+x\d*(?:_[A-Z]+)?)\//; for (const s of ['originals', '1200x', '736x']) add((x) => { x.pathname = x.pathname.replace(size, `/${s}/`); }); }
+  else if (/^(images|plus)\.unsplash\.com$/.test(u.hostname) || u.hostname === 'images.pexels.com') add((x) => { for (const k of [...x.searchParams.keys()]) if (/^(h|fit|crop|ar|rect|mark|blend|txt|overlay|dpr|w$)/.test(k)) x.searchParams.delete(k); x.searchParams.set('w', '2400'); });
+  else if (/-\d{2,4}x\d{2,4}(?=\.(?:jpe?g|png|webp|avif)$)/i.test(u.pathname)) add((x) => { x.pathname = x.pathname.replace(/-\d{2,4}x\d{2,4}(?=\.\w+$)/, ''); for (const k of ['w', 'h', 'fit', 'crop', 'resize']) x.searchParams.delete(k); });
+  else if (/\/wp-content\/|\.wp\.com$/.test(u.hostname + u.pathname)) add((x) => { for (const k of ['w', 'h', 'fit', 'crop', 'resize']) x.searchParams.delete(k); });
+  return [...new Set([...out, raw])];
+}
 const uniq = (a: string[], n: number) => [...new Set(a)].slice(0, n);
 
 /** Devuelve direcciones de imágenes representativas de un enlace: foto, publicación, tablero o perfil. */

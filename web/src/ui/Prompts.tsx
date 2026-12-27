@@ -12,13 +12,16 @@ export function SavePrompt({ open, onClose, text }: { open: boolean; onClose: ()
   const [name, setName] = useState('');
   return <Sheet open={open} onClose={onClose} title="Guardar prompt"><Field label="Nombre" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /><div className="row end"><Button kind="main" disabled={!name.trim()} onClick={() => void attempt(async () => { await api('/prompts', { body: { name: name.trim(), text: text.trim() } }); setName(''); onClose(); }, 'Prompt guardado')}>Guardar prompt</Button></div></Sheet>;
 }
-export type Source = { id: string; assets: string[] };
+export type Source = { id: string; assets: string[]; name?: string };
+/** Instagram solo da una vista previa recortada de sus publicaciones. */
+export const cropped = (name?: string) => /(^|\.)instagram\.com$/.test(name ?? '');
 /** De una foto de la inspiración sale un prompt que se revisa, se usa o se guarda. */
 export function PromptMaker({ from, onClose }: { from: Source | null; onClose: () => void }) { return <Sheet open={!!from} onClose={onClose} title="Prompt de una foto">{from && <Maker key={from.id} from={from} onClose={onClose} />}</Sheet>; }
 function Maker({ from, onClose }: { from: Source; onClose: () => void }) {
   const ok = useStore((s) => aiReady(s, 'text')), [asset, setAsset] = useState(from.assets[0]!), [busy, setBusy] = useState(false), [name, setName] = useState(''), [text, setText] = useState('');
   const make = async () => { setBusy(true); await attempt(async () => { const r = await api<{ name: string; prompt: string }>(`/inspirations/${from.id}/prompt`, { body: { asset } }); setName(r.name); setText(r.prompt); }); setBusy(false); }, ready = text.trim().length >= 3;
-  return <><div className="strip pickphoto" role="group" aria-label="Foto que se va a leer">{from.assets.map((a, i) => <button key={a} type="button" aria-pressed={a === asset} aria-label={`Foto ${i + 1}`} disabled={busy} onClick={() => setAsset(a)}><img src={src(a, 320)} alt="" /></button>)}</div>
+  return <><Pic key={asset} className="whole" src={src(asset, 800)} alt="Foto que se va a leer, entera" />{cropped(from.name) && <div className="notice"><p>Instagram solo da una vista previa recortada. Para un prompt fiel, sube la foto o compártela con la app.</p></div>}
+    {from.assets.length > 1 && <div className="strip pickphoto" role="group" aria-label="Foto que se va a leer">{from.assets.map((a, i) => <button key={a} type="button" aria-pressed={a === asset} aria-label={`Foto ${i + 1}`} disabled={busy} onClick={() => setAsset(a)}><img src={src(a, 320)} alt="" /></button>)}</div>}
     <AiGate kind="text" /><p className="hint gap">La IA describe el lugar, la pose, la ropa, la luz y el encuadre. No describe a quien sale.</p>
     <div className="row gap"><Button kind={ready ? 'soft' : 'main'} busy={busy} disabled={!ok} icon={<Sparkles size={17} />} onClick={() => void make()}>{ready ? 'Volver a crear' : 'Crear prompt'}</Button></div>
     {ready && <><Area label="Prompt" value={text} rows={8} maxLength={2000} onChange={(e) => setText(e.target.value)} /><Field label="Nombre" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /><div className="row end"><Button icon={<Aperture size={17} />} onClick={() => start(text.trim())}>Usar en una sesión</Button><Button kind="main" disabled={!name.trim()} onClick={() => void attempt(async () => { await api('/prompts', { body: { name: name.trim(), text: text.trim(), asset } }); onClose(); }, 'Prompt guardado')}>Guardar prompt</Button></div></>}</>;

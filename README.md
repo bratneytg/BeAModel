@@ -80,6 +80,7 @@ No hay un modelo local que genere fotos realistas de personas, y es a propósito
 - Solo personas adultas y con su permiso. Sin desnudos ni contenido sexual.
 - Del estilo de otras personas se leen color, luz y encuadre. Su cara no se usa. Las fotos analizadas se quedan guardadas en tu servidor hasta que las borres.
 - Los perfiles de Instagram solo se leen con la API oficial. Los tableros de Pinterest usan su RSS público, que a veces falla: compartir las fotos con la app funciona siempre.
+- De un enlace se busca la foto entera, no el recorte para compartir. Las publicaciones de Instagram solo dan una vista previa recortada: para un prompt fiel, sube la foto.
 
 ## Desarrollo
 
