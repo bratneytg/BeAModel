@@ -154,4 +154,4 @@ export function createShoot(user: string, person: string, name: string, cfg: Sho
 }
 
 /** Limpieza diaria: archivos sueltos (fondos, zonas pintadas, música) que ya no usa nadie. */
-export function sweep() { for (const a of all("SELECT id FROM assets WHERE kind IN('suelta','audio') AND created<?", Date.now() - 7 * 864e5)) { const k = `%${a.id}%`; if (!one('SELECT 1 FROM shoots WHERE cfg LIKE ? UNION SELECT 1 FROM photos WHERE edit LIKE ? UNION SELECT 1 FROM videos WHERE cfg LIKE ? UNION SELECT 1 FROM jobs WHERE payload LIKE ? AND finished IS NULL', k, k, k, k)) dropAssets([a.id]); } }
+export function sweep() { for (const a of all("SELECT id FROM assets WHERE kind IN('suelta','audio') AND created<?", Date.now() - 90 * 864e5)) { const k = `%${a.id}%`; if (!one('SELECT 1 FROM shoots WHERE cfg LIKE ? UNION SELECT 1 FROM photos WHERE edit LIKE ? UNION SELECT 1 FROM videos WHERE cfg LIKE ? UNION SELECT 1 FROM jobs WHERE payload LIKE ? AND finished IS NULL', k, k, k, k)) dropAssets([a.id]); } }

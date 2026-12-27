@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { SERVICES, UseCfg, chooseModel, defaultShoot, parseSettings, type Kind, type PresetData, type ShootCfg, type UserSettings } from '@beamodel/shared';
-import { api, ApiError, type Inspiration, type Job, type Person, type Preset, type Prompt, type Providers, type SettingsRes, type ShootRow, type Video } from './api.ts';
+import { api, ApiError, saver, type Inspiration, type Job, type Person, type Preset, type Prompt, type Providers, type SettingsRes, type ShootRow, type Video } from './api.ts';
 
 type Toast = { id: number; text: string; kind: 'ok' | 'mal' };
 type S = {
@@ -19,8 +19,8 @@ const LISTS = { person: ['/people', 'people'], shoot: ['/shoots', 'shoots'], pho
 export async function refresh(what: keyof typeof LISTS) { const [u, k] = LISTS[what]; try { set({ [k]: await api(u) } as never); } catch { /* se reintenta con el siguiente aviso */ } }
 const later = (what: keyof typeof LISTS) => { const k = LISTS[what][1]; if (wait.has(k)) return; wait.set(k, setTimeout(() => { wait.delete(k); void refresh(what); }, 180)); };
 export async function loadSettings() { const r = await api<SettingsRes>('/settings'); set({ settings: r.settings, providers: r.providers, usage: r.usage }); write('bam.theme', r.settings.appearance.theme); }
-let saving: ReturnType<typeof setTimeout> | undefined;
-export function saveSettings(f: (s: UserSettings) => void) { const s = structuredClone(get().settings); f(s); set({ settings: s }); write('bam.theme', s.appearance.theme); clearTimeout(saving); saving = setTimeout(() => void attempt(() => api('/settings', { method: 'PUT', body: s })), 350); }
+const saving = saver(350);
+export function saveSettings(f: (s: UserSettings) => void) { const s = structuredClone(get().settings); f(s); set({ settings: s }); write('bam.theme', s.appearance.theme); saving.later((keepalive) => void attempt(() => api('/settings', { method: 'PUT', body: s, keepalive }))); }
 export const setDraft = (f: (d: ShootCfg) => void) => { const d = structuredClone(get().draft); f(d); set({ draft: d }); write('bam.sesion', JSON.stringify(d)); };
 export const applyPreset = (p: PresetData) => setDraft((d) => { if (p.scene) d.scene = { ...p.scene, image: p.scene.image ?? null }; if (p.light) d.light = p.light; if (p.camera) d.camera = p.camera; if (p.acting) { d.acting = p.acting; } if (p.style) d.style = p.style; if (p.prompt !== undefined) d.prompt = p.prompt;
   // Un estilo guardado con texto trae activado justo lo que se eligió guardar con él

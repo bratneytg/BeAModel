@@ -53,6 +53,10 @@ Si una sesión con IA lleva texto, `buildPrompt` solo envía ese texto, el forma
 - **Diseño nuevo**: un bloque `[data-theme=…]` en `themes.css` y su nombre en `THEMES`.
 - **Cambio en la base de datos**: un elemento más al final de `MIGRATIONS`, sin tocar los anteriores.
 
+## Que no se pierda nada
+
+Todo vive en `data/`: la base, `media/` y las claves. En Windows es `%LOCALAPPDATA%\BeAModel\data`, fuera de la carpeta del programa, así que actualizar o reinstalar no la toca. Antes de cambiar el esquema se guarda una copia de la base en `data/copias` (las tres últimas). Lo cubren `server/test/reinicio.test.ts` y `windows/prueba.mjs --despues`.
+
 ## Crecer
 
 La cola tiene un límite por carril (`AI_PARALLEL` para la IA). El carril local va de uno en uno porque usa toda la CPU. Para repartir en varias máquinas bastaría sustituir `db.ts` por PostgreSQL y `storage.ts` por un almacén S3: el resto no toca disco ni SQL directamente salvo a través de ellos.

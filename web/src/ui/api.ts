@@ -1,8 +1,15 @@
 import type { AvatarData, EditDoc, Look, PresetData, ShootCfg, StyleAnalysis, UserSettings, VideoCfg, Model, Service } from '@beamodel/shared';
 export class ApiError extends Error { constructor(message: string, public status: number, public code: string) { super(message); } }
-export async function api<T = any>(path: string, o: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
-  let r: Response; try { r = await fetch('/api' + path, { method: o.method ?? (o.body !== undefined || o.form ? 'POST' : 'GET'), headers: { 'x-bam': '1', ...(o.body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: o.form ?? (o.body !== undefined ? JSON.stringify(o.body) : null), credentials: 'same-origin' }); } catch { throw new ApiError('No hay conexión con tu servidor. Comprueba que Tailscale está activo.', 0, 'red'); }
+export async function api<T = any>(path: string, o: { method?: string; body?: unknown; form?: FormData; keepalive?: boolean } = {}): Promise<T> {
+  let r: Response; try { r = await fetch('/api' + path, { method: o.method ?? (o.body !== undefined || o.form ? 'POST' : 'GET'), headers: { 'x-bam': '1', ...(o.body !== undefined ? { 'content-type': 'application/json' } : {}) }, body: o.form ?? (o.body !== undefined ? JSON.stringify(o.body) : null), credentials: 'same-origin', keepalive: !!o.keepalive }); } catch { throw new ApiError('No hay conexión con tu servidor. Comprueba que Tailscale está activo.', 0, 'red'); }
   const j = await r.json().catch(() => null); if (!r.ok) { if (r.status === 401 && j?.code === 'sin_sesion') window.dispatchEvent(new Event('bam:logout')); throw new ApiError(j?.error ?? 'Algo falló. Vuelve a intentarlo.', r.status, j?.code ?? ''); } return j as T;
+}
+/** Guardado con un poco de espera, para no enviar cada toque. Si se cierra la app antes, se envía en ese momento. */
+export function saver(wait: number) {
+  let t: ReturnType<typeof setTimeout> | undefined, job: ((leaving: boolean) => void) | null = null;
+  const go = (leaving: boolean) => { clearTimeout(t); const f = job; job = null; f?.(leaving); }, hide = () => { if (document.hidden) go(true); };
+  addEventListener('pagehide', () => go(true)); document.addEventListener('visibilitychange', hide);
+  return { later(f: (leaving: boolean) => void) { job = f; clearTimeout(t); t = setTimeout(() => go(false), wait); }, drop() { clearTimeout(t); job = null; } };
 }
 export const upload = (path: string, files: Iterable<File | Blob>) => { const f = new FormData(); for (const x of files) f.append('file', x, (x as File).name ?? 'foto.jpg'); return api(path, { form: f }); };
 export const src = (id: string | null | undefined, w?: 320 | 800 | 1600) => (id ? `/api/assets/${id}${w ? '?w=' + w : ''}` : '');

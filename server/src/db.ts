@@ -1,5 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { config } from './config.ts';
 
@@ -33,6 +34,12 @@ CREATE INDEX i_pr ON prompts(user_id,created);
 UPDATE shoots SET cfg=json_set(cfg,'$.use',json('{"scene":true,"light":true,"camera":true,"acting":true,"style":true,"look":true,"guide":true}'));
 UPDATE shoots SET cfg=json_set(cfg,'$.use.guide',json('false')) WHERE json_extract(cfg,'$.engine.guide') IS NOT 1;`];
 const ver = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+// Antes de cambiar una base con datos se guarda una copia entera en data/copias. Se conservan las tres últimas.
+if (ver > 0 && ver < MIGRATIONS.length && !process.env.DB_FILE) {
+  const d = join(config.dataDir, 'copias'); mkdirSync(d, { recursive: true, mode: 0o700 });
+  db.prepare('VACUUM INTO ?').run(join(d, `beamodel-v${ver}-${Date.now()}.db`));
+  const old = readdirSync(d).filter((x) => /^beamodel-v\d+-\d+\.db$/.test(x)).sort((a, b) => Number(/-(\d+)\.db$/.exec(b)![1]) - Number(/-(\d+)\.db$/.exec(a)![1])); old.slice(3).forEach((x) => rmSync(join(d, x), { force: true }));
+}
 for (let i = ver; i < MIGRATIONS.length; i++) { db.exec('BEGIN'); db.exec(MIGRATIONS[i]!); db.exec(`PRAGMA user_version=${i + 1}`); db.exec('COMMIT'); }
 
 /** Consultas siempre parametrizadas. */

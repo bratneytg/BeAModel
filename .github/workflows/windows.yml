@@ -32,6 +32,7 @@ jobs:
           Start-Process windows/salida/BeAModel-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           if (Arranca) { throw 'no arranca tras reinstalar' }
           if ((Invoke-RestMethod http://127.0.0.1:8770/api/auth/state).setup) { throw 'se perdieron los datos al reinstalar' }
+          node windows/prueba.mjs --despues
           Start-Process "$env:LOCALAPPDATA\Programs\BeAModel\unins000.exe" '/VERYSILENT' -Wait; Start-Sleep 3
           if (Get-Process BeAModelServidor -ErrorAction SilentlyContinue) { throw 'el servidor sigue vivo' }
           'Instalar, usar, actualizar y desinstalar: bien'
