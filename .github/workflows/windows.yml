@@ -19,15 +19,18 @@ jobs:
       - run: npm test
       - run: windows/construir.ps1 -Version $env:VERSION
       - name: Instalar y probar
+        timeout-minutes: 15
         run: |
           $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
           Start-Process windows/salida/BeAModel-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\BeAModel\BeAModel.exe"
+          # Sin -Wait: esperaría también al servidor, que se queda en marcha
+          function Arranca { $p = Start-Process $exe '--fondo' -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(90000)) { return 1 }; $p.ExitCode }
           if (-not (Test-Path ([Environment]::GetFolderPath('Desktop') + '\BeAModel.lnk'))) { throw 'falta el icono del escritorio' }
-          $p = Start-Process $exe '--fondo' -Wait -PassThru; if ($p.ExitCode) { throw 'no arranca' }
+          if (Arranca) { throw 'no arranca' }
           node windows/prueba.mjs
           Start-Process windows/salida/BeAModel-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
-          $p = Start-Process $exe '--fondo' -Wait -PassThru; if ($p.ExitCode) { throw 'no arranca tras reinstalar' }
+          if (Arranca) { throw 'no arranca tras reinstalar' }
           if ((Invoke-RestMethod http://127.0.0.1:8770/api/auth/state).setup) { throw 'se perdieron los datos al reinstalar' }
           Start-Process "$env:LOCALAPPDATA\Programs\BeAModel\unins000.exe" '/VERYSILENT' -Wait; Start-Sleep 3
           if (Get-Process BeAModelServidor -ErrorAction SilentlyContinue) { throw 'el servidor sigue vivo' }
