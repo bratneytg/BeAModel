@@ -100,6 +100,8 @@ export const ShootCfg = z.object({
   use: UseCfg.prefault({}),
   /** Foto del modelo de la que parte la sesión: una vista o una foto real. null = automática. */
   base: id.nullable().default(null),
+  /** Acabado de foto de móvil, sin aspecto de estudio. Solo cuenta cuando manda el texto. */
+  real: z.boolean().default(false),
   scene: SceneCfg, light: LightCfg, camera: CameraCfg, acting: ActingCfg, style: StyleCfg,
   prompt: z.string().max(2000).default(''), avoid: z.string().max(600).default(''), engine: EngineCfg,
   output: z.object({ count: z.number().int().min(1).max(24).default(4), size: z.union([z.literal(1024), z.literal(1536), z.literal(2048)]).default(1536), label: z.boolean().default(false), vary: unit.default(0.4) }).strict(),

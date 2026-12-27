@@ -38,6 +38,7 @@ Ejecuta `deploy/crear-firma.sh` una vez y guarda sus dos secretos en GitHub. Sin
 ## Sesiones y prompts
 
 - Si escribes en **Texto**, la foto sigue solo eso. Los demás ajustes se ignoran, salvo los que actives en **Usar también**.
+- **Foto real** añade a tu texto un acabado de foto de móvil: piel sin retocar, luz del sitio y un lugar vivido. Solo escribes la escena.
 - Bajo la vista previa eliges de qué foto del modelo parte la sesión. En **Auto** la elige la app según la toma.
 - En **Estilos, Inspiración**, **Prompt de una foto** convierte una imagen en un texto que puedes retocar, guardar y volver a usar.
 

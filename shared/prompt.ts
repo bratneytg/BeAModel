@@ -39,15 +39,23 @@ export function describeStyle(c: ShootCfg['style']): string {
   return bits.filter(Boolean).join(', ');
 }
 
+/** «Foto real»: lo que hace que una imagen parezca sacada con un móvil y no en un estudio. El usuario solo escribe la escena. */
+export const REAL_PHOTO = `Acabado de foto real. Si el texto anterior pide otra cosa, manda el texto.
+Foto espontánea hecha con el móvil por alguien conocido, no una sesión de fotos. Cámara principal del móvil, unos 26 mm, casi todo enfocado: el fondo se distingue bien, sin desenfoque artificial. Solo la luz que hay en el sitio, algo desigual, con alguna zona clara un poco quemada y ruido natural en las sombras. Colores neutros, algo apagados, sin filtros.
+Piel real, sin cambiar sus rasgos: poros visibles, líneas finas, tono algo desigual, un poco de brillo en la nariz y la frente, sin retoque. Asimetría natural en la cara. Pelo con mechones sueltos. Ropa con arrugas y pliegues de verdad. Cuerpo relajado, sin posar, a mitad de un gesto, sin mirar a la cámara.
+Un lugar vivido: objetos cotidianos, superficies gastadas, roces, cosas sin alinear. Encuadre algo descentrado, con algo cortado en el borde. Sombras, reflejos y perspectiva coherentes con la misma luz.`;
+export const REAL_AVOID = 'luz de estudio, retoque de belleza, piel lisa de plástico, simetría perfecta, desenfoque falso, HDR, resplandor, color de cine, exceso de nitidez, fondo vacío e impecable, letras o carteles ilegibles, dedos de más';
+
 /** Prompt completo para una foto de la sesión. `i` elige la pose. Si hay texto, solo entran los ajustes activados a propósito. */
 export function buildPrompt(raw: ShootCfg, look: Look, i: number, opts: { guide: boolean; background: boolean; refs: number; base?: boolean }): string {
-  const cfg = effective(raw), text = textRules(raw), on = (g: Parameters<typeof uses>[1]) => uses(raw, g);
+  const cfg = effective(raw), text = textRules(raw), real = text && raw.real, on = (g: Parameters<typeof uses>[1]) => uses(raw, g);
   const s = cfg.scene, l = cfg.light, c = cfg.camera;
   const pose = cfg.acting.poses[i % cfg.acting.poses.length]!;
   const lines = [
-    `Create one realistic editorial photograph of the person in the first ${opts.refs} reference photo${opts.refs > 1 ? 's, which all show that same person from different angles' : ''}. Preserve their face, age, skin tone and proportions faithfully; do not beautify or change identity.`,
+    `Create one realistic ${text ? '' : 'editorial '}photograph of the person in the first ${opts.refs} reference photo${opts.refs > 1 ? 's, which all show that same person from different angles' : ''}. Preserve their face, age, skin tone and proportions faithfully; do not beautify or change identity.`,
     opts.base && opts.refs > 1 ? 'The first reference photo is the starting point chosen for this session: take the person\'s current hair, make-up and overall look from it. The other references only confirm identity.' : '',
     text ? `Photographer's brief. Follow it exactly, it decides the photo: ${cfg.prompt}\nWhatever the brief does not mention, choose it to suit the brief.` : '',
+    real ? REAL_PHOTO : '',
     opts.guide ? 'The next image is a 3D mock-up: use it only as a guide for pose, framing, garments, hair shape and light direction. Do not copy its rendered look; the result must look like a real camera photo.' : '',
     opts.background ? 'The last image is the location: place the person there with matching perspective, light and shadows.' : '',
     on('scene') ? `Setting: ${en('set', s.set)}${s.set === 'foto' ? '' : `, dominant colour ${colorName(s.color)} with ${colorName(s.accent)} accents`}.` : '',
@@ -56,7 +64,7 @@ export function buildPrompt(raw: ShootCfg, look: Look, i: number, opts: { guide:
     on('acting') ? `Pose: ${en('pose', pose)}. Expression: ${en('expression', cfg.acting.expression)}.` : '',
     on('look') ? `Appearance: ${describeLook(look)}.` : `Hair${opts.base ? ', make-up and clothing as in the first reference photo' : ' as in the reference photos'} unless the brief says otherwise${opts.base ? '' : '; clothing as the brief says, or everyday clothes that suit it'}.`,
     on('style') && describeStyle(cfg.style) ? `Style: ${describeStyle(cfg.style)}.` : '',
-    cfg.avoid ? `Avoid: ${cfg.avoid}` : '',
+    cfg.avoid || real ? `Avoid: ${[cfg.avoid, real ? REAL_AVOID : ''].filter(Boolean).join(', ')}` : '',
     cfg.output.count > 1 ? `This is frame ${i + 1} of a series; vary the moment slightly but keep wardrobe, location and light consistent.` : '',
     SAFETY_LINE,
   ];
