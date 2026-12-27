@@ -10,7 +10,7 @@ jobs:
     permissions: { contents: write }
     env: { VERSION_CODE: "${{ github.run_number }}" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
@@ -33,6 +33,25 @@ jobs:
           sha256sum BeAModel.apk | tee BeAModel.apk.sha256
           N="Firma $FIRMA."; [ "$FIRMA" = propia ] || N="$N Para actualizar tendrás que desinstalar la anterior; crea tu firma con deploy/crear-firma.sh y se actualizará encima."
           gh release create "android-$VERSION_CODE" BeAModel.apk BeAModel.apk.sha256 -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" -t "BeAModel para Android 1.0.$VERSION_CODE" -n "$N"
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: BeAModel.apk, retention-days: 3 }
       - if: failure()
         uses: actions/upload-artifact@v4
         with: { name: informes, path: "android/app/build/reports", if-no-files-found: ignore }
+
+  emulador:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: Activar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, target: google_apis, arch: x86_64, disable-animations: true, script: bash android/prueba-emulador.sh }

@@ -32,7 +32,7 @@ function specs(l: ShootCfg['light']): { lamps: Spec[]; env: number; sun: [number
     case 'flash': return { lamps: [{ az: 5, el: 9, k: 1.75, c: '#f7faff', size: 0.02 }], env: 0.22 + f * 0.7, sun: [120, 6, '#ff9d6a'] };
   }
 }
-const FRAME: Record<string, number> = { rostro: 0.34, busto: 0.56, medio: 0.92, americano: 1.32 };
+const FRAME: Record<string, number> = { rostro: 0.38, busto: 0.6, medio: 0.96, americano: 1.36 };
 
 export type StageCfg = Pick<ShootCfg, 'scene' | 'light' | 'camera'>;
 export class Stage {
@@ -66,8 +66,8 @@ export class Stage {
       if (rig && aspect < 1.1) { const need = (c.framing === 'medio' || c.framing === 'americano' ? 0.6 : 0) / aspect; h = Math.max(h, need); if (!tight) t.y = top + h * 0.1 - h / 2; } }
     else { const b = new THREE.Box3(); if (rig) { Object.values(rig.pts).forEach((v) => b.expandByPoint(v.clone().multiplyScalar(0.01))); for (const s of ['L', 'R'] as const) { b.expandByPoint(new THREE.Vector3(0, -17, 0).applyMatrix4(rig.hand[s]).multiplyScalar(0.01)); b.expandByPoint(new THREE.Vector3(0, 0, 14).applyMatrix4(rig.foot[s]).multiplyScalar(0.01)); b.expandByPoint(new THREE.Vector3(0, -2, -5).applyMatrix4(rig.foot[s]).multiplyScalar(0.01)); } b.expandByPoint(new THREE.Vector3(this.focus.x, top + 0.02, this.focus.z)); } else { b.set(new THREE.Vector3(-0.4, 0, -0.3), new THREE.Vector3(0.4, 1.75, 0.3)); }
       const s = b.getSize(new THREE.Vector3()), wd = Math.abs(Math.cos(orbit)) * s.x + Math.abs(Math.sin(orbit)) * s.z + 0.24; h = Math.max(s.y * 1.16, wd / aspect); b.getCenter(t); t.y -= s.y * 0.015; if (c.framing === 'amplio') { h *= 1.85; t.y += h * 0.1; } }
-    t.x += jit[2] * h * 0.03; const d = Math.max(0.55, h / 2 / Math.tan(fov / 2)) + (FRAME[c.framing] ? 0.12 : 0.2);
-    this.camera.fov = THREE.MathUtils.radToDeg(fov); this.camera.aspect = aspect; this.camera.clearViewOffset(); this.camera.position.set(t.x + Math.sin(orbit) * Math.cos(tilt) * d, Math.max(0.12, t.y + Math.sin(tilt) * d), t.z + Math.cos(orbit) * Math.cos(tilt) * d); this.camera.lookAt(t); this.camera.rotateZ(THREE.MathUtils.degToRad(c.roll)); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(); this.aperture = c.lens / 1000 / (2 * c.aperture);
+    t.x += jit[2] * h * 0.03; const near = Math.max(0.55, h / 2 / Math.tan(fov / 2)), d = near + (FRAME[c.framing] ? 0 : 0.2); // muy cerca se recorta el ángulo en vez de meterse en la cara
+    this.camera.fov = THREE.MathUtils.radToDeg(Math.min(fov, 2 * Math.atan(h / 2 / near))); this.camera.aspect = aspect; this.camera.clearViewOffset(); this.camera.position.set(t.x + Math.sin(orbit) * Math.cos(tilt) * d, Math.max(0.12, t.y + Math.sin(tilt) * d), t.z + Math.cos(orbit) * Math.cos(tilt) * d); this.camera.lookAt(t); this.camera.rotateZ(THREE.MathUtils.degToRad(c.roll)); this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld(); this.aperture = c.lens / 1000 / (2 * c.aperture);
     if (this.bg) { const im = this.bg.image as { width: number; height: number }, ia = im.width / im.height; this.bg.repeat.set(Math.min(1, aspect / ia), Math.min(1, ia / aspect)); this.bg.offset.set((1 - this.bg.repeat.x) / 2, (1 - this.bg.repeat.y) / 2); }
   }
   /** Mueve luces y objetivo para la muestra i de n. */

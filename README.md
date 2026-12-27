@@ -4,6 +4,8 @@ Crea un avatar 3D a partir de unas fotos, cámbiale el pelo, la ropa y la pose, 
 
 ![Sesión en el panel](docs/capturas/sesion.jpg)
 
+![Tres de los cinco diseños, en el móvil](docs/capturas/movil.jpg)
+
 ## Instalar en el servidor
 
 Con Docker y Tailscale ya instalados:
