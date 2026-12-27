@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BeAModel</string>
+    <string name="share_label">Usar como inspiración</string>
+    <string name="connect_title">Conecta con tu servidor</string>
+    <string name="connect_text">Escribe la dirección de BeAModel en tu red de Tailscale. La app de Tailscale tiene que estar activa en este móvil.</string>
+    <string name="connect_hint">https://servidor.tu-red.ts.net:8446</string>
+    <string name="connect_button">Conectar</string>
+    <string name="connect_change">Cambiar servidor</string>
+    <string name="retry">Reintentar</string>
+    <string name="unlock">Desbloquear</string>
+    <string name="offline_title">No se llega a tu servidor</string>
+    <string name="offline_text">Comprueba que Tailscale está activo en el móvil y que el servidor está encendido.</string>
+</resources>

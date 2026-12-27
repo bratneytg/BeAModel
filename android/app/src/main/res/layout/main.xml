@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/paper">
+    <FrameLayout android:id="@+id/web_holder" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="invisible" />
+    <ScrollView android:id="@+id/form" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/paper" android:fillViewport="true" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="vertical" android:padding="28dp">
+            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:textColor="@color/ink" android:textSize="32sp" tools:text="@string/connect_title" />
+            <TextView android:id="@+id/text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:layout_marginBottom="20dp" android:textColor="@color/mute" android:textSize="16sp" tools:text="@string/connect_text" />
+            <EditText android:id="@+id/url" android:layout_width="match_parent" android:layout_height="wrap_content" android:autofillHints="" android:background="@drawable/field" android:hint="@string/connect_hint" android:inputType="textUri" android:maxLines="1" android:minHeight="54dp" android:paddingHorizontal="16dp" android:textColor="@color/ink" android:textColorHint="@color/mute" android:textSize="16sp" />
+            <Button android:id="@+id/action" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="14dp" android:background="@drawable/button" android:stateListAnimator="@null" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="16sp" tools:text="@string/connect_button" />
+            <Button android:id="@+id/change" style="?android:attr/borderlessButtonStyle" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="6dp" android:text="@string/connect_change" android:textAllCaps="false" android:textColor="@color/blue" android:textSize="16sp" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

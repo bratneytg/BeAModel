@@ -1,0 +1,36 @@
+name: Pruebas
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read }
+concurrency: { group: "pruebas-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Construir y arrancar como en el servidor
+        run: |
+          mkdir -p data && chmod 700 data
+          printf 'BAM_UID=%s\nBAM_GID=%s\n' "$(id -u)" "$(id -g)" > .env
+          docker compose up -d --build
+          for i in $(seq 40); do curl -fsS http://127.0.0.1:8770/api/health && break; sleep 1; done
+          docker compose logs; test -s data/codigo-inicial.txt
+      - name: Crear un avatar y una foto dentro del contenedor
+        run: node deploy/prueba-humo.mjs http://127.0.0.1:8770 "$(cat data/codigo-inicial.txt)"
+      - if: failure()
+        run: docker compose logs

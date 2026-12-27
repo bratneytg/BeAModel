@@ -1,0 +1,23 @@
+services:
+  beamodel:
+    build: .
+    image: beamodel:local
+    container_name: beamodel
+    restart: unless-stopped
+    init: true
+    user: "${BAM_UID:-1000}:${BAM_GID:-1000}"
+    # Solo escucha en el propio servidor: hacia fuera lo publica Tailscale, dentro de tu red
+    ports: ["127.0.0.1:${BAM_PORT:-8770}:8770"]
+    volumes: ["./data:/data"]
+    environment:
+      AI_PARALLEL: "${AI_PARALLEL:-3}"
+      MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-25}"
+    # Encierro: sistema de archivos de solo lectura, sin privilegios ni capacidades
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 1g
+    mem_limit: "${BAM_MEMORY:-4g}"
+    pids_limit: 600
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "3" } }

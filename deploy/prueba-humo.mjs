@@ -1,0 +1,10 @@
+/** Comprueba una instalación recién creada: cuenta, avatar y una foto. Uso: node deploy/prueba-humo.mjs URL CODIGO */
+import { readFileSync } from 'node:fs';
+const [, , base, code] = process.argv; let cookie = '';
+const api = async (p, o = {}) => { const r = await fetch(base + '/api' + p, { method: o.body || o.form ? 'POST' : 'GET', headers: { 'x-bam': '1', cookie, ...(o.body ? { 'content-type': 'application/json' } : {}) }, body: o.form ?? (o.body ? JSON.stringify(o.body) : undefined) }); const c = r.headers.get('set-cookie'); if (c) cookie = c.split(';')[0]; const j = await r.json(); if (!r.ok) throw new Error(`${p}: ${r.status} ${JSON.stringify(j)}`); return j; };
+const idle = async () => { for (let i = 0; i < 300; i++) { const j = await api('/jobs'); const bad = j.find((x) => x.status === 'error'); if (bad) throw new Error(bad.title + ': ' + bad.error); if (!j.some((x) => ['en_cola', 'en_marcha'].includes(x.status))) return; await new Promise((r) => setTimeout(r, 1000)); } throw new Error('la cola no termina'); };
+await api('/auth/setup', { body: { username: 'humo', password: 'cuatro palabras sueltas', code } });
+const { id } = await api('/people', { body: { name: 'Vera', adult: true, consent: true } }), f = new FormData(); f.append('file', new Blob([readFileSync(new URL('../web/public/sample/muestra.jpg', import.meta.url))]), 'a.jpg'); await api(`/people/${id}/photos`, { form: f }); await idle();
+const p = await api('/people/' + id); if (p.status !== 'listo') throw new Error('avatar ' + p.status);
+const adjust = { exposure: 0 }, cfg = { scene: {}, light: {}, camera: {}, acting: {}, style: { adjust }, engine: { quality: 'borrador' }, output: { count: 1, size: 1024 } }, s = await api('/shoots', { body: { person: id, cfg } }); await idle();
+const ph = (await api('/shoots/' + s.id)).photos[0]; if (ph.status !== 'lista') throw new Error('foto ' + ph.status); await api('/videos', { body: { kind: 'montaje', title: 'Hola', photos: [ph.id], seconds: 1, height: 720 } }); await idle(); if ((await api('/videos'))[0].status !== 'listo') throw new Error('vídeo'); console.log('Todo funciona.');

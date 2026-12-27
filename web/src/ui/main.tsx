@@ -1,0 +1,11 @@
+import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/archivo/standard.css';
+import '@fontsource-variable/unbounded/index.css';
+import '@fontsource-variable/fraunces/full.css';
+import '@fontsource/space-mono/400.css'; import '@fontsource/space-mono/700.css';
+import '@fontsource/caveat/700.css';
+import './base.css'; import './themes.css';
+import { App } from './App.tsx';
+import { boot } from './store.ts';
+createRoot(document.getElementById('root')!).render(<App />);
+void boot();

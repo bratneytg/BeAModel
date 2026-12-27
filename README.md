@@ -1,0 +1,74 @@
+# BeAModel
+
+Crea un avatar 3D a partir de unas fotos, cámbiale el pelo, la ropa y la pose, y hazle sesiones de fotos en cualquier escenario. Un servidor propio, un panel para el PC y una app Android, sincronizados por Tailscale.
+
+![Sesión en el panel](docs/capturas/sesion.jpg)
+
+## Instalar en el servidor
+
+Con Docker y Tailscale ya instalados:
+
+```bash
+git clone https://github.com/bratneytg/BeAModel.git && cd BeAModel
+deploy/instalar.sh
+```
+
+Al terminar enseña la **dirección** (`https://tu-servidor.tu-red.ts.net:8446`) y el **código** para crear tu cuenta. Solo es accesible desde tu red de Tailscale: no uses Funnel con esta app, guarda caras.
+
+| Orden | Para qué |
+|---|---|
+| `deploy/actualizar.sh` | Traer la última versión. Con `--auto`, cada 10 minutos |
+| `deploy/copia.sh` | Copia de seguridad cifrada de todo |
+| `docker compose logs -f` | Ver qué está pasando |
+
+Si los puertos están ocupados: `BAM_PORT=8771 BAM_TS_PORT=8447 deploy/instalar.sh`.
+
+## App Android
+
+El APK está en [Releases](https://github.com/bratneytg/BeAModel/releases). Al abrirla, escribe la misma dirección. Necesita la app de Tailscale activa en el móvil.
+
+- Comparte fotos o enlaces desde Instagram, Pinterest o la galería con **Usar como inspiración**.
+- Avisa cuando termina un trabajo, aunque esté cerrada.
+- Bloqueo con huella y capturas de pantalla desactivadas, en Ajustes, Privacidad.
+
+Ejecuta `deploy/crear-firma.sh` una vez y guarda sus dos secretos en GitHub. Sin firma propia cada APK se firma distinto y hay que desinstalar la app para actualizarla.
+
+## Claves de IA
+
+Son opcionales. Escríbelas en `data/claves.env`; se cargan solas, sin reiniciar. Después permite el envío en Ajustes, Privacidad.
+
+| Variable | Qué activa |
+|---|---|
+| `GOOGLE_API_KEY` | Fotos realistas, editar con palabras, vídeo con IA, leer estilos, enriquecer textos |
+| `OPENAI_API_KEY` | Fotos realistas y editar con palabras |
+| `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` | Leer el estilo de perfiles profesionales de Instagram |
+
+## Privado o con IA externa
+
+| | Privado | IA externa |
+|---|---|---|
+| Dónde se procesa | En tu servidor | Google u OpenAI |
+| Qué se envía fuera | Nada | Hasta 4 fotos de la persona y, si quieres, el render del avatar |
+| Aspecto | Render 3D | Fotografía realista |
+| Necesita clave | No | Sí |
+
+No hay un modelo local que genere fotos realistas de personas, y es a propósito: sin un filtro que no se pueda apagar, serviría para crear desnudos o falsificaciones de gente real. Por lo mismo, los proveedores y sus direcciones están fijados en el código.
+
+## Límites
+
+- Solo personas adultas y con su permiso. Sin desnudos ni contenido sexual.
+- Del estilo de otras personas se leen color, luz y encuadre. Su cara no se usa, y las fotos sacadas de un enlace no se guardan.
+- Los perfiles de Instagram solo se leen con la API oficial. Los tableros de Pinterest usan su RSS público, que a veces falla: compartir las fotos con la app funciona siempre.
+
+## Desarrollo
+
+```bash
+npm install && npm run build
+npm start                    # http://127.0.0.1:8770
+npm run dev:web              # interfaz con recarga en caliente
+npm run typecheck && npm test
+```
+
+Hacen falta Node 22.13 o superior, Chromium (o Chrome) y ffmpeg. Para probar sin https: `INSECURE_COOKIES=1`.
+
+[Arquitectura](docs/ARQUITECTURA.md) · [Seguridad](docs/SEGURIDAD.md) · [Licencias de terceros](docs/LICENCIAS.md)

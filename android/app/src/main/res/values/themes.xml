@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="blue">#2447F9</color>
+    <color name="paper">#DFE2E5</color>
+    <color name="ink">#14181D</color>
+    <color name="mute">#59626C</color>
+    <style name="Theme.BeAModel" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:colorAccent">@color/blue</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Theme.BeAModel.Share" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>
