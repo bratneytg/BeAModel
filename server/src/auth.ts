@@ -35,22 +35,24 @@ export function gate(...keys: string[]) { for (const k of keys) { const f = fail
 export function failed(...keys: string[]) { for (const k of keys) { const n = (fails.get(k)?.n ?? 0) + 1; fails.set(k, { n, until: n < 5 ? 0 : Date.now() + Math.min(900, 15 * 2 ** (n - 5)) * 1000 }); } if (fails.size > 5000) fails.clear(); }
 export const cleared = (...keys: string[]) => keys.forEach((k) => fails.delete(k));
 
-const LIFE = 45 * 864e5, name = () => (config.secureCookies ? '__Host-bam' : 'bam');
+const LIFE = 45 * 864e5;
+/** Cookie segura siempre, salvo al abrir el panel en el propio equipo (http://127.0.0.1), donde no hay red de por medio. */
+const secure = (req: FastifyRequest) => config.secureCookies && !(req.protocol === 'http' && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '')), name = (req: FastifyRequest) => (secure(req) ? '__Host-bam' : 'bam');
 export function openSession(user: string, req: FastifyRequest, rep: FastifyReply) {
   const t = randomBytes(32).toString('base64url'), ua = String(req.headers['user-agent'] ?? ''), device = /BeAModelAndroid/.test(ua) ? 'App Android' : /Windows/.test(ua) ? 'Navegador en Windows' : /Android/.test(ua) ? 'Navegador en Android' : /Mac OS/.test(ua) ? 'Navegador en Mac' : /Linux/.test(ua) ? 'Navegador en Linux' : 'Otro dispositivo';
   run('INSERT INTO sessions VALUES(?,?,?,?,?,?)', sha(t), user, device, req.ip, Date.now(), Date.now());
   // Como mucho 20 dispositivos: caen los más antiguos
   all('SELECT id FROM sessions WHERE user_id=? ORDER BY seen DESC LIMIT -1 OFFSET 20', user).forEach((s) => run('DELETE FROM sessions WHERE id=?', s.id));
-  rep.setCookie(name(), t, { path: '/', httpOnly: true, sameSite: 'strict', secure: config.secureCookies, maxAge: LIFE / 1000 });
+  rep.setCookie(name(req), t, { path: '/', httpOnly: true, sameSite: 'strict', secure: secure(req), maxAge: LIFE / 1000 });
 }
 export type User = { id: string; username: string; role: string; settings: string; session: string };
 declare module 'fastify' { interface FastifyRequest { user: User } }
 export function current(req: FastifyRequest): User | null {
-  const t = req.cookies[name()]; if (!t || t.length > 80) return null; const h = sha(t), s = one('SELECT s.id sid,s.seen,u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=?', h); if (!s) return null;
+  const t = req.cookies[name(req)]; if (!t || t.length > 80) return null; const h = sha(t), s = one('SELECT s.id sid,s.seen,u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=?', h); if (!s) return null;
   if (Date.now() - s.seen > LIFE) { run('DELETE FROM sessions WHERE id=?', h); return null; } if (Date.now() - s.seen > 6e4) run('UPDATE sessions SET seen=?,ip=? WHERE id=?', Date.now(), req.ip, h);
   return { id: s.id, username: s.username, role: s.role, settings: s.settings, session: h };
 }
-export function closeSession(req: FastifyRequest, rep: FastifyReply) { const t = req.cookies[name()]; if (t) run('DELETE FROM sessions WHERE id=?', sha(t)); rep.clearCookie(name(), { path: '/', secure: config.secureCookies, sameSite: 'strict', httpOnly: true }); }
+export function closeSession(req: FastifyRequest, rep: FastifyReply) { const t = req.cookies[name(req)]; if (t) run('DELETE FROM sessions WHERE id=?', sha(t)); rep.clearCookie(name(req), { path: '/', secure: secure(req), sameSite: 'strict', httpOnly: true }); }
 export async function createUser(username: string, pass: string, role: string) { strongEnough(pass, username); if (one('SELECT 1 FROM users WHERE username=?', username)) throw new AppError(409, 'Ese nombre de usuario ya existe.'); const id = newId(); run('INSERT INTO users(id,username,pass,role,created) VALUES(?,?,?,?,?)', id, username, await hashPass(pass), role, Date.now()); return id; }
 export async function login(username: string, pass: string, req: FastifyRequest, rep: FastifyReply) {
   const k = ['ip:' + req.ip, 'u:' + username.toLowerCase()]; gate(...k); const u = one('SELECT id,pass FROM users WHERE username=?', username), ok = await checkPass(pass, u?.pass ?? DUMMY); // mismo tiempo exista o no el usuario

@@ -7,7 +7,7 @@ import { createReadStream, existsSync, promises as fs } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { chromium, type Browser, type Page } from 'playwright-core';
-import { config } from './config.ts';
+import { childEnv, config, windows } from './config.ts';
 import { AppError } from './errors.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.woff2': 'font/woff2' };
@@ -27,10 +27,10 @@ let browser: Browser | null = null, page: Page | null = null, idle: NodeJS.Timeo
 async function open(): Promise<Page> {
   await listening; if (page && !page.isClosed() && browser?.isConnected()) return page; if (!config.chromium) throw new AppError(503, 'Falta Chromium en el servidor, necesario para el motor local.');
   await browser?.close().catch(() => {});
-  browser = await chromium.launch({ executablePath: config.chromium, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-extensions', '--disable-background-networking', '--no-first-run', '--proxy-server=direct://', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1'], env: { ...pick(process.env), HOME: join(config.dataDir, 'tmp') } });
+  browser = await chromium.launch({ executablePath: config.chromium, headless: true, args: [...(windows ? [] : ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader']), '--enable-unsafe-swiftshader', // en Windows se usa la tarjeta gráfica si la hay
+     '--ignore-gpu-blocklist', '--disable-extensions', '--disable-background-networking', '--no-first-run', '--proxy-server=direct://', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1'], env: { ...childEnv(), ...(windows ? {} : { HOME: join(config.dataDir, 'tmp') }) } });
   const c = await browser.newContext(); await c.route((u) => u.origin !== base && u.protocol !== 'blob:' && u.protocol !== 'data:', (x) => x.abort()); const p = await c.newPage(); p.on('pageerror', (e) => console.error('[motor]', e.message)); await p.goto(base + '/compute.html'); await p.waitForFunction('document.title==="listo"', undefined, { timeout: 60_000 }); return (page = p);
 }
-const pick = (e: NodeJS.ProcessEnv) => Object.fromEntries(['PATH', 'LANG', 'FONTCONFIG_PATH'].filter((k) => e[k]).map((k) => [k, e[k]!])); // las claves de API no llegan al navegador
 export async function closeCompute() { page = null; await browser?.close().catch(() => {}); browser = null; }
 
 type Io = { file: (path: string, mime?: string) => string; data: (b: Buffer, mime?: string) => string; out: (f: (b: Buffer, q: URLSearchParams) => Promise<void> | void) => string };

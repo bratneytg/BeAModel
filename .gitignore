@@ -13,3 +13,5 @@ android/local.properties
 .DS_Store
 *.log
 *.p12
+windows/paquete/
+windows/salida/

@@ -19,7 +19,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, trustProxy: ['loopback', '172.16.0.0/12'], bodyLimit: 2 * 1048576, requestTimeout: 120_000, routerOptions: { maxParamLength: 60 } });
   await app.register(cookie);
   await app.register(helmet, {
-    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'blob:', 'data:'], mediaSrc: ["'self'", 'blob:'], fontSrc: ["'self'"], connectSrc: ["'self'", 'blob:'], manifestSrc: ["'self'"], workerSrc: ["'self'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"], objectSrc: ["'none'"], upgradeInsecureRequests: config.secureCookies ? [] : null } },
+    contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'blob:', 'data:'], mediaSrc: ["'self'", 'blob:'], fontSrc: ["'self'"], connectSrc: ["'self'", 'blob:'], manifestSrc: ["'self'"], workerSrc: ["'self'"], baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"], objectSrc: ["'none'"], upgradeInsecureRequests: null } },
     crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: 'same-origin' }, crossOriginOpenerPolicy: { policy: 'same-origin' }, referrerPolicy: { policy: 'no-referrer' }, strictTransportSecurity: config.secureCookies ? { maxAge: 31536000 } : false,
   });
   await app.register(rateLimit, { max: 1200, timeWindow: '1 minute', errorResponseBuilder: () => new AppError(429, 'Demasiadas peticiones seguidas. Espera un momento.') });
@@ -36,7 +36,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (e instanceof AppError) return r.status(e.status).send({ error: e.message, code: e.code }); if (e instanceof ZodError) return r.status(400).send({ error: 'Algún dato no es válido.', code: 'datos', where: e.issues.slice(0, 3).map((i) => i.path.join('.')) });
     if (e.code === 'FST_REQ_FILE_TOO_LARGE' || e.statusCode === 413) return r.status(413).send({ error: `El archivo supera ${config.maxUploadMB} MB.` }); if (e.statusCode && e.statusCode < 500) return r.status(e.statusCode).send({ error: 'Petición no válida.' }); console.error(e); return r.status(500).send({ error: 'Error interno. Vuelve a intentarlo.' });
   });
-  app.get('/api/health', async () => ({ ok: true }));
+  app.get('/api/health', async () => ({ ok: true, app: 'beamodel' }));
   await app.register(authRoutes, { prefix: '/api' }); await app.register(libraryRoutes, { prefix: '/api' }); await app.register(studioRoutes, { prefix: '/api' });
   if (existsSync(config.webDir)) { await app.register(statics, { root: config.webDir, wildcard: true, cacheControl: false, setHeaders: (r, p) => { r.header('cache-control', /assets[\\/]/.test(p) ? 'public, max-age=31536000, immutable' : 'no-cache'); } }); }
   app.setNotFoundHandler((q, r) => { if (q.url.startsWith('/api/') || q.method !== 'GET' || /\.\w{2,5}$/.test(q.url.split('?')[0]!) || !existsSync(join(config.webDir, 'index.html'))) return r.status(404).send({ error: 'No existe.' }); return r.header('cache-control', 'no-cache').sendFile('index.html'); });

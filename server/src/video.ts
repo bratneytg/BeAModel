@@ -2,12 +2,12 @@ import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import type { VideoCfg } from '@beamodel/shared';
-import { config } from './config.ts';
+import { childEnv, config } from './config.ts';
 import { AppError } from './errors.ts';
 
 /** ffmpeg sin intérprete de comandos: los argumentos nunca pasan por una shell. */
 export function ffmpeg(args: string[], signal: AbortSignal, onTime?: (s: number) => void): Promise<void> {
-  return new Promise((ok, no) => { const p = spawn(config.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-loglevel', 'error', '-progress', 'pipe:1', ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH } }); let err = ''; const stop = () => p.kill('SIGKILL'); signal.addEventListener('abort', stop, { once: true }); p.stdout.on('data', (d) => { const m = /out_time_us=(\d+)/.exec(String(d)); if (m) onTime?.(Number(m[1]) / 1e6); }); p.stderr.on('data', (d) => { err = (err + d).slice(-1500); }); p.on('error', () => no(new AppError(503, 'Falta ffmpeg en el servidor, necesario para los vídeos.'))); p.on('close', (c) => { signal.removeEventListener('abort', stop); if (c === 0) ok(); else { if (!signal.aborted) console.error('[ffmpeg]', err); no(new Error('ffmpeg ' + c)); } }); });
+  return new Promise((ok, no) => { const p = spawn(config.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-loglevel', 'error', '-progress', 'pipe:1', ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: childEnv(), windowsHide: true }); let err = ''; const stop = () => p.kill('SIGKILL'); signal.addEventListener('abort', stop, { once: true }); p.stdout.on('data', (d) => { const m = /out_time_us=(\d+)/.exec(String(d)); if (m) onTime?.(Number(m[1]) / 1e6); }); p.stderr.on('data', (d) => { err = (err + d).slice(-1500); }); p.on('error', () => no(new AppError(503, 'Falta ffmpeg en el servidor, necesario para los vídeos.'))); p.on('close', (c) => { signal.removeEventListener('abort', stop); if (c === 0) ok(); else { if (!signal.aborted) console.error('[ffmpeg]', err); no(new Error('ffmpeg ' + c)); } }); });
 }
 export async function workdir<T>(f: (d: string) => Promise<T>): Promise<T> { const d = await fs.mkdtemp(join(config.dataDir, 'tmp', 'v-')); try { return await f(d); } finally { await fs.rm(d, { recursive: true, force: true }); } }
 export const dims = (c: { aspect: VideoCfg['aspect']; height: number }): [number, number] => { const s = c.height, e = (v: number) => Math.round(v / 2) * 2; return c.aspect === '9:16' ? [s, e((s * 16) / 9)] : c.aspect === '16:9' ? [e((s * 16) / 9), s] : c.aspect === '4:5' ? [s, e(s * 1.25)] : [s, s]; };

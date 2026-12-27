@@ -32,7 +32,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk BeAModel.apk
           sha256sum BeAModel.apk | tee BeAModel.apk.sha256
           N="Firma $FIRMA."; [ "$FIRMA" = propia ] || N="$N Para actualizar tendrás que desinstalar la anterior; crea tu firma con deploy/crear-firma.sh y se actualizará encima."
-          gh release create "android-$VERSION_CODE" BeAModel.apk BeAModel.apk.sha256 -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" -t "BeAModel para Android 1.0.$VERSION_CODE" -n "$N"
+          gh release create --latest "android-$VERSION_CODE" BeAModel.apk BeAModel.apk.sha256 -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" -t "BeAModel para Android 1.0.$VERSION_CODE" -n "$N"
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: BeAModel.apk, retention-days: 3 }
       - if: failure()
