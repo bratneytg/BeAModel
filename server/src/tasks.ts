@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { AvatarData, EditDoc, ShootCfg, VideoCfg, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
+import { AvatarData, EditDoc, MODELS, ShootCfg, VideoCfg, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
 import { activity, all, newId, one, run } from './db.ts';
 import { changed } from './events.ts';
 import { define, enqueue, type Ctx } from './jobs.ts';
@@ -80,7 +80,7 @@ define('inspiracion', {
     const x = need(one('SELECT * FROM inspirations WHERE id=? AND user_id=?', p.id, c.user)), st = settingsOf(c.user); let imgs: Buffer[] = [], name = x.name as string;
     if (p.url) { const l = await imagesFrom(p.url); name = l.name; if (l.direct) imgs = [l.direct]; for (const [i, u] of l.urls.entries()) { c.signal.throwIfAborted(); try { const r = await fetchPublic(u); await sharp(r.body, { limitInputPixels: 6e7 }).metadata(); imgs.push(r.body); } catch { /* una foto suelta puede fallar */ } c.progress(0.1 + (0.6 * i) / l.urls.length); } if (!imgs.length) throw new AppError(422, 'No se pudo descargar ninguna foto de ese enlace.'); } else imgs = await Promise.all((J(x.assets) as string[]).map(readAsset));
     // De un enlace solo se guarda el estilo: las fotos ajenas se descartan aquí mismo
-    if (st.privacy.externalAllowed && !p.url) activity(c.user, 'envio_externo', 'Gemini: fotos de inspiración para describir su estilo'); const a = await analyze(imgs, st.privacy.externalAllowed && !p.url, st.engine.textModel || 'gemini-flash-latest', c.signal); run("UPDATE inspirations SET name=?,analysis=?,status='lista',error=NULL WHERE id=?", name, JSON.stringify({ palette: a.palette, summary: a.summary, preset: a.preset }), p.id); changed(c.user, { entity: 'inspiration', id: p.id });
+    if (st.privacy.externalAllowed && !p.url) activity(c.user, 'envio_externo', 'Gemini: fotos de inspiración para describir su estilo'); const a = await analyze(imgs, st.privacy.externalAllowed && !p.url, MODELS.find((m) => m.kind === 'text' && m.id === st.engine.textModel)?.id ?? 'gemini-flash-latest', c.signal); run("UPDATE inspirations SET name=?,analysis=?,status='lista',error=NULL WHERE id=?", name, JSON.stringify({ palette: a.palette, summary: a.summary, preset: a.preset }), p.id); changed(c.user, { entity: 'inspiration', id: p.id });
   },
   fail(p, user, m) { run("UPDATE inspirations SET status='error',error=? WHERE id=?", m, p.id); changed(user, { entity: 'inspiration', id: p.id }); },
 });

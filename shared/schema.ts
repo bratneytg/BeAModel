@@ -150,6 +150,13 @@ export const parseSettings = (v: unknown): UserSettings => {
   return UserSettings.parse(o);
 };
 
+/* ───────────── Claves de los servicios externos (solo las cambia quien administra) ───────────── */
+export const SERVICES = ['google', 'openai', 'instagram'] as const;
+export type Service = (typeof SERVICES)[number];
+export const KeyInput = z.object({ value: z.string().trim().min(1).max(1000), account: z.string().trim().max(40).default(''), password: z.string().min(1).max(200) }).strict();
+/** ok: comprobada. rechazada: no vale. sin_permiso: existe, pero no deja usar esa API. sin_comprobar: el servicio no contestó. */
+export type KeyState = 'ok' | 'rechazada' | 'sin_permiso' | 'sin_comprobar';
+
 /* ───────────── Avatar calculado (sale del motor local) ───────────── */
 export const AvatarData = z.object({
   v: z.literal(1), verts: z.array(z.number()).length(468 * 3), skin: hex, lips: hex, hair: hex,

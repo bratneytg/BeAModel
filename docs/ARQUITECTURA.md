@@ -29,7 +29,7 @@
 - **Escenario, luz, pose, prenda o corte**: añade el nombre a la lista de `shared/schema.ts`, su texto en `catalog.ts` y su caso en `engine/`. Aparece solo en la interfaz.
 - **Estilo de serie**: una entrada en `shared/presets.ts`.
 - **Modelo de un proveedor que ya está**: una línea en `MODELS`, en `shared/catalog.ts`.
-- **Proveedor nuevo**: un archivo en `server/src/providers/`. Requisito: que su filtro de desnudos no se pueda desactivar.
+- **Proveedor nuevo**: un archivo en `server/src/providers/`, su clave en `server/src/keys.ts` y su fila en `web/src/ui/screens/Models.tsx`. Requisito: que su filtro de desnudos no se pueda desactivar.
 - **Trabajo nuevo en segundo plano**: `define('nombre', { lane, run, fail })` en `server/src/tasks.ts`.
 - **Diseño nuevo**: un bloque `[data-theme=…]` en `themes.css` y su nombre en `THEMES`.
 - **Cambio en la base de datos**: un elemento más al final de `MIGRATIONS`, sin tocar los anteriores.

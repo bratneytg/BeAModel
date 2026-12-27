@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { UserSettings, parseSettings } from '@beamodel/shared';
 import { activity, all, one, run } from '../db.ts';
-import { checkPass, closeSession, createUser, current, endSetup, failed, gate, hashPass, login, needsSetup, openSession, setupOk, strongEnough } from '../auth.ts';
+import { closeSession, confirmPass, createUser, current, endSetup, failed, gate, hashPass, login, needsSetup, openSession, setupOk, strongEnough } from '../auth.ts';
 import { AppError } from '../errors.ts';
 import { bus, changed, type Change } from '../events.ts';
 import { providerStatus } from '../providers/index.ts';
@@ -15,7 +15,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/auth/setup', slow, async (q, r) => { const b = Cred.extend({ code: z.string().max(40) }).parse(q.body); if (!needsSetup()) throw new AppError(409, 'Este servidor ya tiene una cuenta.'); const k = 'setup:' + q.ip; gate(k); if (!setupOk(b.code)) { failed(k); throw new AppError(403, 'El código no es correcto. Míralo en el servidor, en data/codigo-inicial.txt.'); } const id = await createUser(b.username, b.password, 'admin'); endSetup(); openSession(id, q, r); activity(id, 'cuenta', 'Cuenta creada', q.ip); return { ok: true }; });
   app.post('/auth/login', slow, async (q, r) => { const b = Cred.parse(q.body); await login(b.username, b.password, q, r); return { ok: true }; });
   app.post('/auth/logout', async (q, r) => { closeSession(q, r); return { ok: true }; });
-  app.post('/auth/password', slow, async (q) => { const b = z.object({ current: z.string().max(200), next: z.string().max(200) }).strict().parse(q.body), k = 'pw:' + q.user.id; gate(k); if (!(await checkPass(b.current, one('SELECT pass FROM users WHERE id=?', q.user.id)!.pass))) { failed(k); throw new AppError(403, 'La contraseña actual no es correcta.'); } strongEnough(b.next, q.user.username); run('UPDATE users SET pass=? WHERE id=?', await hashPass(b.next), q.user.id); run('DELETE FROM sessions WHERE user_id=? AND id<>?', q.user.id, q.user.session); activity(q.user.id, 'cuenta', 'Contraseña cambiada; se cerraron los demás dispositivos', q.ip); return { ok: true }; });
+  app.post('/auth/password', slow, async (q) => { const b = z.object({ current: z.string().max(200), next: z.string().max(200) }).strict().parse(q.body); await confirmPass(q.user.id, b.current); strongEnough(b.next, q.user.username); run('UPDATE users SET pass=? WHERE id=?', await hashPass(b.next), q.user.id); run('DELETE FROM sessions WHERE user_id=? AND id<>?', q.user.id, q.user.session); activity(q.user.id, 'cuenta', 'Contraseña cambiada; se cerraron los demás dispositivos', q.ip); return { ok: true }; });
   app.get('/devices', async (q) => all('SELECT substr(id,1,12) id,device,ip,created,seen,id=? AS mine FROM sessions WHERE user_id=? ORDER BY seen DESC', q.user.session, q.user.id));
   app.delete<{ Params: { id: string } }>('/devices/:id', async (q) => { const p = z.string().regex(/^[\w-]{12}$/).parse(q.params.id); run('DELETE FROM sessions WHERE user_id=? AND substr(id,1,12)=? AND id<>?', q.user.id, p, q.user.session); return { ok: true }; });
   app.get('/activity', async (q) => all('SELECT kind,detail,ip,at FROM activity WHERE user_id=? ORDER BY at DESC LIMIT 120', q.user.id));
@@ -31,4 +31,4 @@ export async function authRoutes(app: FastifyInstance) {
     const send = (c: Change) => w.write(`data: ${JSON.stringify(c)}\n\n`), beat = setInterval(() => { if (!one('SELECT 1 FROM sessions WHERE id=?', q.user.session)) { w.end(); return; } w.write(': .\n\n'); }, 20_000); bus.on('u:' + u, send); q.raw.on('close', () => { clearInterval(beat); bus.off('u:' + u, send); open.set(u, open.get(u)! - 1); });
   });
 }
-const admin = (r: string) => { if (r !== 'admin') throw new AppError(403, 'Solo puede hacerlo quien administra el servidor.'); };
+export const admin = (r: string) => { if (r !== 'admin') throw new AppError(403, 'Solo puede hacerlo quien administra el servidor.'); };

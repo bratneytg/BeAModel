@@ -1,7 +1,7 @@
 /** Pruebas de extremo a extremo contra el servidor real, con el motor local de verdad. */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -50,6 +50,23 @@ test('SSRF: no se leen direcciones internas', async () => {
 test('la IA externa está bloqueada hasta que se permite, y las claves no se filtran', async () => {
   const f = await api('/api/photos', { form: form(face) }), id = f.body.ids[0]; assert.equal((await api(`/api/photos/${id}/prompt`, { body: { prompt: 'cambia el fondo por un bosque' } })).body.code, 'externo_desactivado'); const { settings } = (await api('/api/settings')).body; settings.privacy.externalAllowed = true; assert.equal((await api('/api/settings', { method: 'PUT', body: settings })).status, 200); assert.equal((await api(`/api/photos/${id}/prompt`, { body: { prompt: 'cambia el fondo por un bosque' } })).body.code, 'sin_clave');
   const { writeFileSync } = await import('node:fs'); writeFileSync(join(dir, 'claves.env'), 'OPENAI_API_KEY="sk-prueba-secreta"\n'); const s = await api('/api/settings', { raw: true }); assert.ok(!s.body.includes('sk-prueba')); assert.equal(JSON.parse(String(s.body)).providers.openai, true); writeFileSync(join(dir, 'claves.env'), '');
+});
+test('claves desde el panel: solo quien administra, con contraseña, comprobadas y sin volver a salir', async () => {
+  const { writeFileSync } = await import('node:fs'), f = join(dir, 'claves.env'), real = globalThis.fetch, seen: { url: string; h: any }[] = [], pw = 'cuatro palabras sueltas', G = 'AIza' + 'x'.repeat(35), O = 'sk-proj-' + 'y'.repeat(40); let status = 200; writeFileSync(f, '# mis notas\nGOOGLE_API_KEY=\nOPENAI_API_KEY=o-de-antes\n');
+  globalThis.fetch = (async (u: any, o: any) => { const url = String(u); if (url.startsWith(base)) return real(u, o); seen.push({ url, h: o.headers }); return status === 0 ? Promise.reject(new TypeError('sin red')) : Response.json(status === 200 ? { models: [{ name: 'models/gemini-3-pro-image' }], data: [{ id: 'gpt-image-2.6-flare' }] } : { error: { message: 'API key not valid' } }, { status }); }) as typeof fetch;
+  const put = (s: string, value: string, more: object = {}, o: Opt = {}) => api('/api/keys/' + s, { method: 'PUT', body: { value, password: pw, ...more }, ...o }), file = () => readFileSync(f, 'utf8'), prov = async () => (await api('/api/settings')).body.providers;
+  try {
+    assert.equal((await put('google', G, {}, { cookie: other })).status, 403, 'otro usuario'); assert.equal((await api('/api/keys/google', { method: 'DELETE', cookie: other })).status, 403); assert.equal((await api('/api/keys/openai/check', { method: 'POST', cookie: other })).status, 403); assert.equal((await put('google', G, {}, { cookie: '' })).status, 401);
+    assert.equal((await put('google', G, { password: 'otra cosa' })).body.code, 'contrasena'); assert.equal((await put('malo', G)).status, 400);
+    for (const v of [G + '\nOPENAI_API_KEY=robada', G + ' x', '"' + G + '"', 'corta']) assert.equal((await put('google', v)).body.code, 'formato', v); assert.equal((await put('google', O)).body.code, 'formato', 'clave de otro servicio'); assert.equal((await put('instagram', 'EAA' + 'z'.repeat(40), { account: 'nombre' })).body.code, 'formato'); assert.equal(seen.length, 0, 'nada sale antes de validarse');
+    status = 400; assert.equal((await put('google', G)).body.code, 'rechazada'); assert.ok(!file().includes(G));
+    status = 200; const r = await put('google', ` ${G} `); assert.deepEqual(r.body, { state: 'ok' }); assert.equal(seen.at(-1)!.url, 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000'); assert.equal(seen.at(-1)!.h['x-goog-api-key'], G); assert.equal(file(), `# mis notas\nGOOGLE_API_KEY=${G}\nOPENAI_API_KEY=o-de-antes\n`); if (process.platform !== 'win32') assert.equal(statSync(f).mode & 0o777, 0o600);
+    let p = await prov(); assert.equal(p.google, true); assert.equal(p.auto.image, 'gemini-3-pro-image', 'el automático evita lo que la clave no ofrece'); assert.equal(p.models.find((m: any) => m.id === 'gemini-nano-banana-2.1').listed, false); assert.equal(p.models.find((m: any) => m.provider === 'openai').listed, null);
+    status = 0; assert.deepEqual((await put('openai', O)).body, { state: 'sin_comprobar' }); assert.ok(file().includes(O)); status = 403; assert.deepEqual((await api('/api/keys/openai/check', { method: 'POST' })).body, { state: 'sin_permiso' });
+    status = 200; assert.deepEqual((await put('instagram', 'EAA' + 'z'.repeat(40), { account: '178414' + '0'.repeat(9) })).body, { state: 'ok' }); assert.equal((await prov()).instagram, true);
+    for (const path of ['/api/settings', '/api/activity']) { const b = String((await api(path, { raw: true })).body); for (const k of [G, O, 'EAAz']) assert.ok(!b.includes(k), path); } assert.ok((await api('/api/activity')).body.some((x: any) => x.kind === 'claves'));
+    for (const s of ['google', 'openai', 'instagram']) assert.equal((await api('/api/keys/' + s, { method: 'DELETE' })).status, 200); p = await prov(); assert.deepEqual([p.google, p.openai, p.instagram, p.auto.image], [false, false, false, '']); assert.ok(!file().includes(G) && !file().includes(O)); assert.match(file(), /^# mis notas/);
+  } finally { globalThis.fetch = real; writeFileSync(f, ''); }
 });
 test('un modelo que no está en la lista no se puede usar', async () => { const { MODELS } = await import('@beamodel/shared'), { pickModel } = await import('../src/providers/index.ts'); assert.ok(MODELS.every((m) => ['google', 'openai'].includes(m.provider))); assert.throws(() => pickModel('modelo-sin-filtro', 'image')); });
 

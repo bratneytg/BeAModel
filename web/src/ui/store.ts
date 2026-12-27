@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { defaultShoot, parseSettings, type PresetData, type ShootCfg, type UserSettings } from '@beamodel/shared';
+import { defaultShoot, parseSettings, type ModelInfo, type PresetData, type ShootCfg, type UserSettings } from '@beamodel/shared';
 import { api, ApiError, type Inspiration, type Job, type Person, type Preset, type Providers, type SettingsRes, type ShootRow, type Video } from './api.ts';
 
 type Toast = { id: number; text: string; kind: 'ok' | 'mal' };
@@ -10,7 +10,7 @@ type S = {
 };
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
 const draft0 = (() => { try { return { ...defaultShoot(), ...JSON.parse(read('bam.draft') ?? '{}') } as ShootCfg; } catch { return defaultShoot(); } })();
-export const useStore = create<S>(() => ({ ready: false, user: null, setup: false, offline: false, settings: parseSettings({ appearance: { theme: read('bam.theme') ?? 'ciclorama' } }), providers: { google: false, openai: false, instagram: false, models: [] }, usage: 0, people: [], shoots: [], presets: [], inspirations: [], videos: [], jobs: [], toasts: [], tick: {}, person: read('bam.person'), draft: draft0, draftName: '' }));
+export const useStore = create<S>(() => ({ ready: false, user: null, setup: false, offline: false, settings: parseSettings({ appearance: { theme: read('bam.theme') ?? 'ciclorama' } }), providers: { google: false, openai: false, instagram: false, models: [], auto: { image: '', video: '', text: '' } }, usage: 0, people: [], shoots: [], presets: [], inspirations: [], videos: [], jobs: [], toasts: [], tick: {}, person: read('bam.person'), draft: draft0, draftName: '' }));
 const set = useStore.setState, get = useStore.getState; let n = 0;
 export const toast = (text: string, kind: Toast['kind'] = 'ok') => { const id = ++n; set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, kind }] })); setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'mal' ? 6500 : 3200); };
 /** Ejecuta una acción y enseña el error, si lo hay, con sus palabras. */
@@ -23,6 +23,8 @@ let saving: ReturnType<typeof setTimeout> | undefined;
 export function saveSettings(f: (s: UserSettings) => void) { const s = structuredClone(get().settings); f(s); set({ settings: s }); write('bam.theme', s.appearance.theme); clearTimeout(saving); saving = setTimeout(() => void attempt(() => api('/settings', { method: 'PUT', body: s })), 350); }
 export const setDraft = (f: (d: ShootCfg) => void) => { const d = structuredClone(get().draft); f(d); set({ draft: d }); write('bam.draft', JSON.stringify(d)); };
 export const applyPreset = (p: PresetData) => setDraft((d) => { if (p.scene) d.scene = { ...p.scene, image: p.scene.image ?? null }; if (p.light) d.light = p.light; if (p.camera) d.camera = p.camera; if (p.acting) { d.acting = p.acting; } if (p.style) d.style = p.style; if (p.prompt !== undefined) d.prompt = p.prompt; });
+/** Modelo que se usará: el elegido aquí, si no el de Ajustes y si no el automático. Solo cuentan los que tienen clave. */
+export const modelFor = (s: S, kind: ModelInfo['kind'], here = '') => { const ok = s.providers.models.filter((m) => m.kind === kind && m.ready), pref = kind === 'image' ? s.settings.engine.imageModel : kind === 'video' ? s.settings.engine.videoModel : s.settings.engine.textModel; return [here, pref, s.providers.auto[kind]].map((i) => ok.find((m) => m.id === i)).find(Boolean) ?? ok[0]; };
 export const setPerson = (id: string | null) => { set({ person: id }); write('bam.person', id ?? ''); };
 export const currentPerson = (s: S) => s.people.find((p) => p.id === s.person) ?? s.people.find((p) => p.avatar) ?? s.people[0] ?? null;
 

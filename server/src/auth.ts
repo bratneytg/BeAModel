@@ -35,6 +35,9 @@ export function gate(...keys: string[]) { for (const k of keys) { const f = fail
 export function failed(...keys: string[]) { for (const k of keys) { const n = (fails.get(k)?.n ?? 0) + 1; fails.set(k, { n, until: n < 5 ? 0 : Date.now() + Math.min(900, 15 * 2 ** (n - 5)) * 1000 }); } if (fails.size > 5000) fails.clear(); }
 export const cleared = (...keys: string[]) => keys.forEach((k) => fails.delete(k));
 
+/** Pide otra vez la contraseña antes de algo delicado: una sesión olvidada abierta no basta. */
+export async function confirmPass(user: string, pass: string) { const k = 'pw:' + user; gate(k); if (!(await checkPass(pass, one('SELECT pass FROM users WHERE id=?', user)!.pass))) { failed(k); throw new AppError(403, 'Tu contraseña no es correcta.', 'contrasena'); } cleared(k); }
+
 const LIFE = 45 * 864e5;
 /** Cookie segura siempre, salvo al abrir el panel en el propio equipo (http://127.0.0.1), donde no hay red de por medio. */
 const secure = (req: FastifyRequest) => config.secureCookies && !(req.protocol === 'http' && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '')), name = (req: FastifyRequest) => (secure(req) ? '__Host-bam' : 'bam');

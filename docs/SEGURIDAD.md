@@ -16,6 +16,7 @@ Para orientar tus auditorías: qué se protege, dónde está y qué queda fuera.
 | Salir de la carpeta | Los archivos se buscan por identificador, nunca por ruta del cliente | `storage.ts` |
 | SSRF en enlaces | Solo https al 443, IP comprobada y fijada, redirecciones revisadas, bloqueo de redes privadas y de Tailscale | `links.ts` |
 | Fuga de claves | Solo en `claves.env` (600); la API dice si existen, nunca su valor; no llegan a Chromium ni a ffmpeg | `config.ts`, `compute.ts` |
+| Cambio de claves con una sesión robada | Solo quien administra y repitiendo su contraseña, con freno a la fuerza bruta; formato estricto para que no cuele otra variable ni otra cabecera; se comprueban solo contra las direcciones oficiales; queda en Actividad | `keys.ts`, `routes/keys.ts` |
 | Contenedor | Sin root, solo lectura, sin capacidades, `no-new-privileges`, límites de memoria y procesos | `docker-compose.yml` |
 | Android | Solo https, sin copias de seguridad, puente limitado al origen, sin acceso a archivos, compartir solo acepta `content://` de otras apps | `android/` |
 
@@ -26,5 +27,6 @@ Para orientar tus auditorías: qué se protege, dónde está y qué queda fuera.
 - Los archivos de `data/` no van cifrados en disco. Quien tenga acceso al servidor los puede leer: cifra el disco si te preocupa. `deploy/copia.sh` sí cifra las copias.
 - Chromium corre con `--no-sandbox` porque el contenedor no tiene los permisos que pide su aislamiento. Solo abre una página propia, en una dirección interna y sin salida a internet, y recibe imágenes ya recodificadas.
 - El filtro de textos es una lista de palabras y se puede esquivar. El límite firme es el filtro del proveedor externo y que el motor local no modela cuerpos desnudos.
+- Quitar una clave no pide contraseña, solo una sesión de administración: molesta, pero no filtra nada.
 - No hay segundo factor. La primera barrera es Tailscale.
 - Lo enviado a Google u OpenAI queda sujeto a sus condiciones. Cada envío se anota en Ajustes, Privacidad, Actividad.

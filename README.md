@@ -37,7 +37,9 @@ Ejecuta `deploy/crear-firma.sh` una vez y guarda sus dos secretos en GitHub. Sin
 
 ## Claves de IA
 
-Son opcionales. Escríbelas en `data/claves.env`; se cargan solas, sin reiniciar. Después permite el envío en Ajustes, Privacidad.
+Son opcionales. Ponlas en el panel, en **Ajustes, Modelos de IA**: ahí mismo se comprueban, se permite el envío y se elige el modelo de fotos, de vídeo y de textos. Solo puede cambiarlas quien administra, con su contraseña, y no se vuelven a mostrar.
+
+También puedes escribirlas a mano en `data/claves.env`; se cargan solas, sin reiniciar.
 
 | Variable | Qué activa |
 |---|---|

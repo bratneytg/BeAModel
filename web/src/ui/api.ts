@@ -15,5 +15,7 @@ export type Preset = { id: string; name: string; note: string; swatch: [string, 
 export type Inspiration = { id: string; name: string; source: string; assets: string[]; analysis: StyleAnalysis | null; status: string; error: string | null; created: number };
 export type Video = { id: string; name: string; cfg: VideoCfg; asset: string | null; poster: string | null; status: string; error: string | null; ai: boolean; created: number };
 export type Job = { id: string; type: string; lane: string; title: string; status: string; progress: number; error: string | null; ref: string | null; created: number; finished: number | null };
-export type Providers = { google: boolean; openai: boolean; instagram: boolean; models: (ModelInfo & { ready: boolean })[] };
+/** listed: si el proveedor incluye el modelo en la lista de tu clave; null si no se ha comprobado. */
+export type Model = ModelInfo & { ready: boolean; listed: boolean | null };
+export type Providers = { google: boolean; openai: boolean; instagram: boolean; models: Model[]; auto: Record<ModelInfo['kind'], string> };
 export type SettingsRes = { settings: UserSettings; providers: Providers; usage: number };

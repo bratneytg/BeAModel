@@ -32,4 +32,4 @@ if command -v tailscale >/dev/null; then
   fi
 else echo "Tailscale no está instalado: solo se puede abrir desde este servidor."; fi
 [ -f data/codigo-inicial.txt ] && echo "  Código para crear tu cuenta:                 $(cat data/codigo-inicial.txt)"
-echo "  Claves de IA (opcional):                     $PWD/data/claves.env"; echo
+echo "  Claves de IA (opcional):                     en el panel, Ajustes, Modelos de IA"; echo
