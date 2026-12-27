@@ -112,6 +112,7 @@ test('modelo con IA: vistas coherentes, rehacer, enriquecer, Grok, modelos extra
 });
 
 test('panel de usuarios: permisos, contraseña, bloqueo, rol y borrado', async () => {
+  (await import('../src/auth.ts')).cleared('ip:127.0.0.1'); // la prueba de fuerza bruta deja frenada esta dirección
   const pw = 'cuatro palabras sueltas', me = (await api('/api/users')).body.find((u: any) => u.username === 'prueba'), P = 'primera frase larga', enter = async (password: string) => { const r = await api('/api/auth/login', { body: { username: 'marta', password }, cookie: '' }); return { status: r.status, code: r.body.code, cookie: r.set.split(';')[0]! }; };
   const id = (await api('/api/users', { body: { username: 'marta', password: P } })).body.id, a = await enter(P); await api('/api/photos', { form: form(face), cookie: a.cookie });
   const row = async () => (await api('/api/users')).body.find((u: any) => u.id === id); assert.deepEqual([(await row()).photos, (await row()).devices, (await row()).blocked], [1, 1, false]); assert.ok(!('pass' in (await row())));
