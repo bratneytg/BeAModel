@@ -1,10 +1,10 @@
 # BeAModel
 
-Crea un avatar 3D a partir de unas fotos, cámbiale el pelo, la ropa y la pose, y hazle sesiones de fotos en cualquier escenario. Un servidor propio, un panel para el PC y una app Android, sincronizados por Tailscale.
+Sube unas fotos de una persona y la IA hace su modelo: la misma cara vista desde todos los lados. Con él haces sesiones de fotos y vídeos en cualquier escenario. Un servidor propio, un panel para el PC y una app Android, sincronizados por Tailscale.
 
-![Sesión en el panel](docs/capturas/sesion.jpg)
+![El modelo de una persona en el panel](docs/capturas/sesion.jpg)
 
-![Tres de los cinco diseños, en el móvil](docs/capturas/movil.jpg)
+![Los cinco diseños](docs/capturas/disenos.jpg)
 
 ## Instalar en el servidor
 
@@ -44,16 +44,19 @@ También puedes escribirlas a mano en `data/claves.env`; se cargan solas, sin re
 | Variable | Qué activa |
 |---|---|
 | `GOOGLE_API_KEY` | Fotos realistas, editar con palabras, vídeo con IA, leer estilos, enriquecer textos |
-| `OPENAI_API_KEY` | Fotos realistas y editar con palabras |
+| `OPENAI_API_KEY` | Fotos realistas, editar con palabras, leer estilos, enriquecer textos |
+| `XAI_API_KEY` | Grok: lo mismo que Google |
 | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` | Leer el estilo de perfiles profesionales de Instagram |
 
-## Privado o con IA externa
+En cada IA eliges su modelo de fotos, de vídeo y de textos. **Añadir modelo** enseña los nuevos que ofrece tu clave, así que no hace falta actualizar la app cuando sale uno. Añadir otra empresa sí es código: antes hay que comprobar que su filtro no se puede apagar.
 
-| | Privado | IA externa |
+## Boceto 3D o IA externa
+
+| | Boceto 3D | IA externa |
 |---|---|---|
-| Dónde se procesa | En tu servidor | Google u OpenAI |
-| Qué se envía fuera | Nada | Hasta 4 fotos de la persona y, si quieres, el render del avatar |
-| Aspecto | Render 3D | Fotografía realista |
+| Dónde se procesa | En tu servidor | Google, OpenAI o Grok |
+| Qué se envía fuera | Nada | Hasta 4 imágenes de la persona (fotos y vistas de su modelo) y, si quieres, el boceto |
+| Aspecto | Muñeco 3D sencillo | Fotografía realista |
 | Necesita clave | No | Sí |
 
 No hay un modelo local que genere fotos realistas de personas, y es a propósito: sin un filtro que no se pueda apagar, serviría para crear desnudos o falsificaciones de gente real. Por lo mismo, los proveedores y sus direcciones están fijados en el código.

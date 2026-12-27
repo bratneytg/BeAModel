@@ -9,7 +9,7 @@ import '@fontsource/space-mono/700.css';
 import '@fontsource/caveat/700.css';
 import type { AvatarData, EditDoc, Look, ShootCfg } from '@beamodel/shared';
 import { buildAvatar, type Landmark, type FacePhoto } from '../engine/face.ts';
-import { Stage, makeRenderer, renderShot, Accumulator } from '../engine/stage.ts';
+import { Stage, makeRenderer, renderShot } from '../engine/stage.ts';
 import { Developer } from '../engine/develop.ts';
 import { renderEdit } from '../engine/edit.ts';
 
@@ -41,12 +41,6 @@ const api = {
     let c = await renderShot(theStage(), j.cfg, j.data, j.look, j.index, j.size, j.samples, j.background);
     if (j.develop) { const d = new Developer(); d.setImage(c); d.render(j.cfg.style.adjust, 0, j.index + 1); const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d')!.drawImage(d.canvas, 0, 0); d.dispose(); c = o; }
     return put(j.out, c);
-  },
-  async spin(j: { cfg: ShootCfg; data: AvatarData; look: Look; from: number; to: number; frames: number; w: number; h: number; samples: number; background: string | null; out: string }) {
-    const s = theStage(); s.renderer.setPixelRatio(1); s.renderer.setSize(j.w, j.h, false); if (j.from === 0 || !s.avatar) { await s.setAvatar(j.data, j.look, { pose: j.cfg.acting.poses[0]!, expression: j.cfg.acting.expression, detail: 0.6 }); await s.configure(j.cfg, j.background); }
-    const acc = new Accumulator(s.renderer, j.w, j.h), dev = new Developer(), c = document.createElement('canvas'); c.width = j.w; c.height = j.h;
-    for (let f = j.from; f < j.to; f++) { acc.reset(); s.frame({ ...j.cfg.camera, orbit: j.cfg.camera.orbit + Math.sin((f / j.frames) * Math.PI * 2) * 55 }, j.w / j.h); for (let i = 0; i < j.samples; i++) acc.sample(s, j.samples); acc.present(s.exposure); c.getContext('2d')!.drawImage(s.renderer.domElement, 0, 0); dev.setImage(c); dev.render(j.cfg.style.adjust, 0, f + 1); c.getContext('2d')!.drawImage(dev.canvas, 0, 0); await put(`${j.out}?frame=${f}`, c, 'image/jpeg', 0.9); }
-    acc.dispose(); dev.dispose(); return { width: j.w, height: j.h };
   },
   async mask(j: { url: string; out: string }) {
     if (!seg) { seg = new window.SelfieSegmentation({ locateFile: (f: string) => '/mp/selfie_segmentation/' + f }); seg.setOptions({ modelSelection: 0 }); }

@@ -62,16 +62,49 @@ export const label = (group: string, key: string) => L[group]?.[key]?.label ?? k
 export const en = (group: string, key: string) => L[group]?.[key]?.en ?? key;
 
 /**
- * Modelos externos admitidos. Solo entran proveedores cuyo filtro de contenido no se puede desactivar,
+ * IA externas admitidas. Solo entran proveedores cuyo filtro de contenido no se puede desactivar,
  * y las direcciones son fijas: no hay forma de apuntar esto a un modelo sin filtro desde los ajustes.
  */
-export type ModelInfo = { id: string; name: string; provider: 'google' | 'openai'; kind: 'image' | 'video' | 'text'; strengths: string; speed: 1 | 2 | 3; quality: 1 | 2 | 3; refs: number };
+export const PROVIDERS = ['google', 'openai', 'xai'] as const;
+export type Provider = (typeof PROVIDERS)[number];
+export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', openai: 'OpenAI', xai: 'Grok' };
+export const KINDS = ['image', 'video', 'text'] as const;
+export type Kind = (typeof KINDS)[number];
+/** `listed`: si el proveedor lo incluye en la lista de tu clave; null si no se sabe. `custom`: añadido desde el panel. */
+export type ModelInfo = { id: string; name: string; provider: Provider; kind: Kind; strengths: string; speed: 1 | 2 | 3; quality: 1 | 2 | 3; refs: number; custom?: boolean };
+export type Model = ModelInfo & { ready: boolean; listed: boolean | null };
+/**
+ * Familias de modelos que la app sabe usar de cada proveedor. Un modelo nuevo se puede añadir desde el panel
+ * si es de una de estas familias y la clave lo ofrece: nunca se escribe un nombre ni una dirección a mano.
+ */
+const NOT_TEXT = /image|banana|omni|tts|live|audio|embed|robot|computer|codex|search|transcri|realtime|imagine|vision-preview/;
+export const kindOf = (p: Provider, id: string): Kind | null => {
+  if (p === 'google') return /^gemini-[\w.-]*(image|nano-banana)/.test(id) ? 'image' : /^gemini-omni/.test(id) ? 'video' : /^gemini-[\w.-]*(flash|pro)/.test(id) && !NOT_TEXT.test(id) ? 'text' : null;
+  if (p === 'openai') return /^gpt-image-/.test(id) ? 'image' : /^gpt-\d/.test(id) && !NOT_TEXT.test(id) ? 'text' : null;
+  return /^grok-imagine-image/.test(id) ? 'image' : /^grok-imagine-video/.test(id) ? 'video' : /^grok-\d/.test(id) && !NOT_TEXT.test(id) ? 'text' : null;
+};
+export type EngineChoice = { use: Record<Kind, Provider | ''>; models: Record<string, string> };
+/** Modelo que toca usar: el pedido aquí; si no, el de la IA elegida para eso; si no, el primero con clave. */
+export function chooseModel<M extends Model>(all: M[], e: EngineChoice, kind: Kind, here = ''): M | undefined {
+  const ok = all.filter((m) => m.kind === kind && m.ready), own = ok.find((m) => m.id === here); if (own) return own;
+  const p = PROVIDERS.find((x) => x === e.use[kind] && ok.some((m) => m.provider === x)) ?? PROVIDERS.find((x) => ok.some((m) => m.provider === x));
+  return p && bestOf(ok, e, kind, p);
+}
+export function bestOf<M extends Model>(all: M[], e: EngineChoice, kind: Kind, p: Provider): M | undefined { const c = all.filter((m) => m.kind === kind && m.provider === p); return c.find((m) => m.id === e.models[`${p}.${kind}`]) ?? c.find((m) => m.listed !== false) ?? c[0]; }
+
 export const MODELS: ModelInfo[] = [
-  { id: 'gemini-nano-banana-2.1', name: 'Nano Banana 2.1', provider: 'google', kind: 'image', strengths: 'Equilibrado. Mantiene bien el parecido entre fotos y acepta muchas referencias.', speed: 3, quality: 2, refs: 14 },
+  { id: 'gemini-nano-banana-3', name: 'Nano Banana 3', provider: 'google', kind: 'image', strengths: 'El más nuevo de Google. Buen parecido entre fotos y muchas referencias.', speed: 3, quality: 3, refs: 14 },
+  { id: 'gemini-nano-banana-2.1', name: 'Nano Banana 2.1', provider: 'google', kind: 'image', strengths: 'La versión anterior, equilibrada.', speed: 3, quality: 2, refs: 14 },
   { id: 'gemini-3-pro-image', name: 'Nano Banana Pro', provider: 'google', kind: 'image', strengths: 'El más cuidadoso de Google con composiciones complejas y ediciones por pasos.', speed: 1, quality: 3, refs: 14 },
   { id: 'gemini-3.1-flash-lite-image', name: 'Nano Banana 2 Lite', provider: 'google', kind: 'image', strengths: 'Rápido y barato para borradores. Peor con varias referencias.', speed: 3, quality: 1, refs: 4 },
   { id: 'gpt-image-2.6-sunburst', name: 'GPT Image 2.6 Sunburst', provider: 'openai', kind: 'image', strengths: 'Trabajo detallado y ediciones precisas con máscara.', speed: 1, quality: 3, refs: 16 },
   { id: 'gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', provider: 'openai', kind: 'image', strengths: 'Para iterar deprisa probando ideas.', speed: 3, quality: 2, refs: 16 },
   { id: 'gemini-omni-1.1-flash', name: 'Gemini Omni Flash 1.1', provider: 'google', kind: 'video', strengths: 'Anima una foto con movimiento y sonido.', speed: 2, quality: 3, refs: 3 },
+  { id: 'grok-imagine-image-2.0', name: 'Grok Imagine 2.0', provider: 'xai', kind: 'image', strengths: 'Sigue bien las instrucciones. Admite hasta 5 referencias.', speed: 3, quality: 2, refs: 5 },
+  { id: 'grok-imagine-video-1.5', name: 'Grok Imagine Video 1.5', provider: 'xai', kind: 'video', strengths: 'Anima una foto hasta en 1080p.', speed: 2, quality: 3, refs: 1 },
+  { id: 'grok-imagine-video-1.5-lite', name: 'Grok Imagine Video 1.5 Lite', provider: 'xai', kind: 'video', strengths: 'Más barato, en 720p.', speed: 3, quality: 2, refs: 1 },
   { id: 'gemini-flash-latest', name: 'Gemini Flash', provider: 'google', kind: 'text', strengths: 'Describe estilos y mejora prompts.', speed: 3, quality: 2, refs: 4 },
+  { id: 'gpt-6-luna', name: 'GPT-6 Luna', provider: 'openai', kind: 'text', strengths: 'El más barato de OpenAI. Sobra para describir estilos.', speed: 3, quality: 2, refs: 4 },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', provider: 'openai', kind: 'text', strengths: 'Más cuidado con los matices.', speed: 2, quality: 3, refs: 4 },
+  { id: 'grok-4.7', name: 'Grok 4.7', provider: 'xai', kind: 'text', strengths: 'Describe estilos y mejora prompts.', speed: 2, quality: 3, refs: 4 },
 ];

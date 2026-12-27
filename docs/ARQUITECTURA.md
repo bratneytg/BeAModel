@@ -3,7 +3,7 @@
 ```
  Panel (PC)  ─┐                         ┌─ SQLite + archivos (data/)
               ├─ Tailscale ─ Fastify ───┼─ cola persistente ─┬─ local: Chromium sin ventana (3D, edición, recorte)
- App Android ─┘   https    /api + SSE   │                    ├─ ia: Google, OpenAI
+ App Android ─┘   https    /api + SSE   │                    ├─ ia: Google, OpenAI, Grok
                                         └─ claves.env        └─ video: ffmpeg
 ```
 
@@ -16,7 +16,18 @@
 | `web/src/ui/` | Interfaz. `themes.css` tiene los cinco diseños |
 | `android/` | App nativa en Kotlin alrededor del panel: compartir, avisos, descargas, bloqueo |
 
-## Cómo se hace el avatar
+## Cómo se hace el modelo de una persona
+
+Son 8 fotos hechas con IA (`shared/views.ts`): perfiles, tres cuartos, frente, espalda y cuerpo entero, con la misma luz y el mismo fondo.
+
+1. El trabajo `perfil` de `tasks.ts` hace primero la vista de frente con las fotos reales.
+2. Las demás salen en paralelo con esas fotos y la de frente como referencia, para que todas sean la misma persona.
+3. Se guardan en `photos` con `person_id` y `angle`: por eso se pueden retocar, usar en vídeos y borrar como cualquier foto. Si hay una versión retocada, se usa esa.
+4. En cada sesión, `viewsFor` elige las que más se parecen a la toma y se envían detrás de una foto real.
+
+El panel las enseña como imágenes normales. El motor 3D solo se descarga si eliges **Boceto 3D**.
+
+## Cómo se hace el boceto 3D
 
 1. MediaPipe Face Mesh localiza 468 puntos en cada foto (`compute/main.ts`).
 2. `engine/face.ts` endereza cada cara, promedia la forma dando más peso a las fotos de frente y hornea una textura con lo mejor de cada una, rebajando la luz original.
@@ -28,8 +39,8 @@
 
 - **Escenario, luz, pose, prenda o corte**: añade el nombre a la lista de `shared/schema.ts`, su texto en `catalog.ts` y su caso en `engine/`. Aparece solo en la interfaz.
 - **Estilo de serie**: una entrada en `shared/presets.ts`.
-- **Modelo de un proveedor que ya está**: una línea en `MODELS`, en `shared/catalog.ts`.
-- **Proveedor nuevo**: un archivo en `server/src/providers/`, su clave en `server/src/keys.ts` y su fila en `web/src/ui/screens/Models.tsx`. Requisito: que su filtro de desnudos no se pueda desactivar.
+- **Modelo de un proveedor que ya está**: desde el panel, con **Añadir modelo**. Para dejarlo de serie, una línea en `MODELS`, en `shared/catalog.ts`.
+- **Proveedor nuevo**: su nombre en `PROVIDERS` y sus familias en `kindOf` (`shared/catalog.ts`), un archivo en `server/src/providers/`, su clave en `server/src/keys.ts` y su fila en `web/src/ui/screens/Models.tsx`. Requisito: que su filtro de desnudos no se pueda desactivar.
 - **Trabajo nuevo en segundo plano**: `define('nombre', { lane, run, fail })` en `server/src/tasks.ts`.
 - **Diseño nuevo**: un bloque `[data-theme=…]` en `themes.css` y su nombre en `THEMES`.
 - **Cambio en la base de datos**: un elemento más al final de `MIGRATIONS`, sin tocar los anteriores.

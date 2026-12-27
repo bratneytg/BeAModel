@@ -16,8 +16,10 @@ export function colorName(h: string): string {
 
 export function describeLook(l: Look): string {
   const p: string[] = [];
-  p.push(`${colorName(l.hair.color)} hair in a ${en('hair', l.hair.style)}${l.hair.highlights ? ` with ${colorName(l.hair.highlights)} highlights` : ''}`);
-  if (l.beard.style !== 'ninguna') p.push(en('beard', l.beard.style));
+  if (l.natural) p.push('hair and facial hair exactly as in the reference photos'); else p.push(`${colorName(l.hair.color)} hair in a ${en('hair', l.hair.style)}${l.hair.highlights ? ` with ${colorName(l.hair.highlights)} highlights` : ''}`);
+  if (!l.natural) p.push(l.beard.style === 'ninguna' ? 'clean-shaven' : en('beard', l.beard.style));
+  if (l.makeup.lips) p.push(`${colorName(l.makeup.lips)} lipstick`);
+  if (l.makeup.eyes) p.push(`${colorName(l.makeup.eyes)} eyeshadow`);
   const garment = (g: { type: string; color: string; pattern: string }, group: string) => `${colorName(g.color)} ${g.pattern === 'liso' || g.pattern === 'vaquero' ? '' : en('pattern', g.pattern) + ' '}${en(group, g.type)}`;
   const dress = l.top.type.startsWith('vestido');
   p.push(`wearing a ${garment(l.top, 'top')}`);
@@ -42,12 +44,12 @@ export function buildPrompt(cfg: ShootCfg, look: Look, i: number, opts: { guide:
   const s = cfg.scene, l = cfg.light, c = cfg.camera;
   const pose = cfg.acting.poses[i % cfg.acting.poses.length]!;
   const lines = [
-    `Create one realistic editorial photograph of the person in the first ${opts.refs} reference photo${opts.refs > 1 ? 's' : ''}. Preserve their face, age, skin tone and proportions faithfully; do not beautify or change identity.`,
+    `Create one realistic editorial photograph of the person in the first ${opts.refs} reference photo${opts.refs > 1 ? 's, which all show that same person from different angles' : ''}. Preserve their face, age, skin tone and proportions faithfully; do not beautify or change identity.`,
     opts.guide ? 'The next image is a 3D mock-up: use it only as a guide for pose, framing, garments, hair shape and light direction. Do not copy its rendered look; the result must look like a real camera photo.' : '',
     opts.background ? 'The last image is the location: place the person there with matching perspective, light and shadows.' : '',
     `Setting: ${en('set', s.set)}${s.set === 'foto' ? '' : `, dominant colour ${colorName(s.color)} with ${colorName(s.accent)} accents`}.`,
     `Lighting: ${en('light', l.preset)}${l.preset === 'neon' ? ` in ${colorName(l.gelA)} and ${colorName(l.gelB)}` : ''}${l.warmth > 0.25 ? ', warm' : l.warmth < -0.25 ? ', cool' : ''}.`,
-    `Camera: ${en('framing', c.framing)}, ${Math.round(c.lens)}mm lens at f/${c.aperture.toFixed(1)}${Math.abs(c.tilt) > 8 ? (c.tilt > 0 ? ', from slightly above' : ', from a low angle') : ''}${Math.abs(c.roll) > 5 ? ', tilted horizon' : ''}, aspect ratio ${c.aspect}.`,
+    `Camera: ${en('framing', c.framing)}, ${Math.round(c.lens)}mm lens at f/${c.aperture.toFixed(1)}${Math.abs(c.tilt) > 8 ? (c.tilt > 0 ? ', from slightly above' : ', from a low angle') : ''}${Math.abs(c.roll) > 5 ? ', tilted horizon' : ''}${Math.abs(c.orbit) > 20 ? `, camera moved ${Math.abs(Math.round(c.orbit))} degrees around the person to their ${c.orbit > 0 ? 'left' : 'right'} side` : ''}, aspect ratio ${c.aspect}.`,
     `Pose: ${en('pose', pose)}. Expression: ${en('expression', cfg.acting.expression)}.`,
     `Appearance: ${describeLook(look)}.`,
     describeStyle(cfg.style) ? `Style: ${describeStyle(cfg.style)}.` : '',

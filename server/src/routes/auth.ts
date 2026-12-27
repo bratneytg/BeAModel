@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { UserSettings, parseSettings } from '@beamodel/shared';
+import { parseSettings } from '@beamodel/shared';
 import { activity, all, one, run } from '../db.ts';
 import { closeSession, confirmPass, createUser, current, endSetup, failed, gate, hashPass, login, needsSetup, openSession, setupOk, strongEnough } from '../auth.ts';
 import { AppError } from '../errors.ts';
@@ -20,7 +20,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.delete<{ Params: { id: string } }>('/devices/:id', async (q) => { const p = z.string().regex(/^[\w-]{12}$/).parse(q.params.id); run('DELETE FROM sessions WHERE user_id=? AND substr(id,1,12)=? AND id<>?', q.user.id, p, q.user.session); return { ok: true }; });
   app.get('/activity', async (q) => all('SELECT kind,detail,ip,at FROM activity WHERE user_id=? ORDER BY at DESC LIMIT 120', q.user.id));
   app.get('/settings', async (q) => ({ settings: parseSettings(JSON.parse(q.user.settings)), providers: providerStatus(), usage: usage(q.user.id) }));
-  app.put('/settings', async (q) => { const s = UserSettings.parse(q.body), before = parseSettings(JSON.parse(q.user.settings)); run('UPDATE users SET settings=? WHERE id=?', JSON.stringify(s), q.user.id); if (before.privacy.externalAllowed !== s.privacy.externalAllowed) activity(q.user.id, 'privacidad', s.privacy.externalAllowed ? 'Permitido el envío a IA externa' : 'Bloqueado el envío a IA externa', q.ip); changed(q.user.id, { entity: 'settings', id: 'me' }); return { ok: true }; });
+  app.put('/settings', async (q) => { const s = parseSettings(q.body), before = parseSettings(JSON.parse(q.user.settings)); run('UPDATE users SET settings=? WHERE id=?', JSON.stringify(s), q.user.id); if (before.privacy.externalAllowed !== s.privacy.externalAllowed) activity(q.user.id, 'privacidad', s.privacy.externalAllowed ? 'Permitido el envío a IA externa' : 'Bloqueado el envío a IA externa', q.ip); changed(q.user.id, { entity: 'settings', id: 'me' }); return { ok: true }; });
   app.get('/users', async (q) => { admin(q.user.role); return all('SELECT id,username,role,created FROM users ORDER BY created'); });
   app.post('/users', slow, async (q) => { admin(q.user.role); const b = Cred.parse(q.body), id = await createUser(b.username, b.password, 'user'); activity(q.user.id, 'cuenta', `Creado el usuario ${b.username}`, q.ip); return { id }; });
   app.delete<{ Params: { id: string } }>('/users/:id', async (q) => { admin(q.user.role); if (q.params.id === q.user.id) throw new AppError(400, 'No puedes borrar tu propia cuenta desde aquí.'); const a = all('SELECT id FROM assets WHERE user_id=?', q.params.id).map((x) => x.id); run('UPDATE photos SET original=NULL,asset=NULL,mask=NULL WHERE user_id=?', q.params.id); run('UPDATE videos SET asset=NULL,poster=NULL WHERE user_id=?', q.params.id); dropAssets(a); run('DELETE FROM users WHERE id=?', q.params.id); return { ok: true }; });

@@ -1,6 +1,6 @@
 # BeAModel
 
-Avatar 3D y sesiones de fotos. Todo el texto visible, los comentarios y los commits van en español. Lee `docs/ARQUITECTURA.md` antes de cambios grandes.
+Modelos de personas hechos con IA y sesiones de fotos. Todo el texto visible, los comentarios y los commits van en español. Lee `docs/ARQUITECTURA.md` antes de cambios grandes.
 
 - Comprueba con `npm run typecheck && npm run build && npm test`. La prueba completa usa Chromium de verdad y tarda varios minutos sin GPU.
 - Los límites no se relajan: ningún modelo local que genere fotos realistas de personas, solo proveedores con filtro que no se pueda apagar y direcciones fijas, `moderation: auto`, y el avatar siempre vestido.

@@ -35,7 +35,7 @@ export async function closeCompute() { page = null; await browser?.close().catch
 
 type Io = { file: (path: string, mime?: string) => string; data: (b: Buffer, mime?: string) => string; out: (f: (b: Buffer, q: URLSearchParams) => Promise<void> | void) => string };
 /** Una operación cada vez. `build` prepara las entradas y devuelve los argumentos. */
-export function compute<T = any>(op: 'avatar' | 'shot' | 'spin' | 'mask' | 'edit', build: (io: Io) => object, signal?: AbortSignal, timeout = 240_000): Promise<T> {
+export function compute<T = any>(op: 'avatar' | 'shot' | 'mask' | 'edit', build: (io: Io) => object, signal?: AbortSignal, timeout = 240_000): Promise<T> {
   const job = async () => {
     signal?.throwIfAborted(); const mine: string[] = []; if (idle) clearTimeout(idle); const p = await open();
     const io: Io = { file: (path, mime = 'image/jpeg') => { const t = token(); blobs.set(t, { path, mime }); mine.push(t); return '/in/' + t; }, data: (data, mime = 'image/jpeg') => { const t = token(); blobs.set(t, { data, mime }); mine.push(t); return '/in/' + t; }, out: (f) => { const t = token(); outs.set(t, f); mine.push(t); return '/out/' + t; } };

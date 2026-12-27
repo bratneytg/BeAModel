@@ -21,7 +21,7 @@ for (const d of ['', 'media', 'thumbs', 'tmp']) { const p = join(config.dataDir,
  * Claves de las APIs: se ponen desde el panel o a mano en data/claves.env, y se leen cada vez que cambia el archivo.
  * Nunca salen por la API: la app solo sabe si están puestas o no.
  */
-const KEYS = ['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'INSTAGRAM_TOKEN', 'INSTAGRAM_USER_ID'] as const;
+const KEYS = ['GOOGLE_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY', 'INSTAGRAM_TOKEN', 'INSTAGRAM_USER_ID'] as const;
 /** Variables que Windows necesita para arrancar programas; las claves de API nunca se pasan. */
 export const childEnv = () => Object.fromEntries(['PATH', 'Path', 'LANG', 'FONTCONFIG_PATH', ...(windows ? ['SystemRoot', 'SystemDrive', 'windir', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'COMSPEC', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE'] : [])].filter((k) => process.env[k]).map((k) => [k, process.env[k]!]));
 export type KeyName = (typeof KEYS)[number];

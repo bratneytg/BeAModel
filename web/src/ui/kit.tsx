@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, RotateCcw, X } from 'lucide-react';
-import type { Model } from './api.ts';
 
 type BP = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'main' | 'soft' | 'bare' | 'danger'; busy?: boolean; icon?: ReactNode; small?: boolean };
 export function Button({ kind = 'soft', busy, icon, small, children, className = '', disabled, ...p }: BP) { return <button type="button" {...p} disabled={disabled || busy} className={`btn btn-${kind} ${small ? 'btn-s' : ''} ${className}`}>{busy ? <span className="spin" aria-hidden /> : icon}{children !== undefined && <span>{children}</span>}</button>; }
@@ -9,14 +8,14 @@ export function IconButton({ label, children, on, className = '', ...p }: Button
 
 export function Slider({ label, value, min, max, step = 1, base = 0, onChange, onDone, format }: { label: string; value: number; min: number; max: number; step?: number; base?: number; onChange: (v: number) => void; onDone?: () => void; format?: (v: number) => string }) {
   const id = useId(), k = ((value - min) / (max - min)) * 100, z = ((Math.max(min, Math.min(max, base)) - min) / (max - min)) * 100, dirty = Math.abs(value - base) > step / 2;
-  return <div className="slider" style={{ '--a': `${Math.min(k, z)}%`, '--b': `${Math.max(k, z)}%` } as never}>
+  return <div className="slider" style={{ '--a': `${Math.min(k, z)}%`, '--b': `${Math.max(k, z)}%`, '--k': k } as never}>
     <label htmlFor={id}>{label}</label><output htmlFor={id}>{format ? format(value) : step < 1 ? value.toFixed(2) : value}</output>
     <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onDone} onKeyUp={onDone} onDoubleClick={() => { onChange(base); onDone?.(); }} />
     <button type="button" className="reset" aria-label={`Restablecer ${label}`} tabIndex={dirty ? 0 : -1} data-on={dirty} onClick={() => { onChange(base); onDone?.(); }}><RotateCcw size={13} /></button>
   </div>;
 }
-export function Choice<T extends string>({ label, value, options, onChange, wrap = true }: { label?: string; value: T; options: { id: T; label: string; art?: ReactNode }[]; onChange: (v: T) => void; wrap?: boolean }) {
-  return <fieldset className="choice">{label && <legend>{label}</legend>}<div className={wrap ? 'chips' : 'chips row'}>{options.map((o) => <button key={o.id} type="button" className={`chip ${o.id === value ? 'on' : ''} ${o.art ? 'art' : ''}`} aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{o.art}<span>{o.label}</span></button>)}</div></fieldset>;
+export function Choice<T extends string>({ label, value, options, onChange, wrap = true }: { label?: string; value: T; options: { id: T; label: string; art?: ReactNode; off?: boolean }[]; onChange: (v: T) => void; wrap?: boolean }) {
+  return <fieldset className="choice">{label && <legend>{label}</legend>}<div className={wrap ? 'chips' : 'chips row'}>{options.map((o) => <button key={o.id} type="button" className={`chip ${o.id === value ? 'on' : ''} ${o.art ? 'art' : ''}`} aria-pressed={o.id === value} disabled={o.off} onClick={() => onChange(o.id)}>{o.art}<span>{o.label}</span></button>)}</div></fieldset>;
 }
 const SW = ['#111114', '#f4f1ea', '#8f8a82', '#2d3a52', '#33475f', '#1f4a3d', '#7a2f3b', '#b3202a', '#d9734e', '#d8a531', '#d8c7a3', '#5a3d2b', '#7fb4dc', '#b79bd6', '#f2a5b5'];
 export function Color({ label, value, onChange, swatches = SW, clear }: { label: string; value: string | null; onChange: (v: string | null) => void; swatches?: string[]; clear?: string }) {
@@ -39,7 +38,6 @@ export function Empty({ title, text, children }: { title: string; text: string; 
 export function Pic({ src, alt, className = '', ratio }: { src: string; alt: string; className?: string; ratio?: number }) { const [ok, set] = useState(false); return <img src={src} alt={alt} loading="lazy" decoding="async" draggable={false} className={`pic ${ok ? 'ok' : ''} ${className}`} style={ratio ? { aspectRatio: ratio } : undefined} onLoad={() => set(true)} />; }
 export function FileButton({ children, onFiles, accept = 'image/jpeg,image/png,image/webp,image/avif', multiple = true, kind = 'main', icon, busy, small }: { children: ReactNode; onFiles: (f: File[]) => void; accept?: string; multiple?: boolean; kind?: BP['kind']; icon?: ReactNode; busy?: boolean; small?: boolean }) { const r = useRef<HTMLInputElement>(null); return <><Button kind={kind!} icon={icon} busy={!!busy} small={!!small} onClick={() => r.current?.click()}>{children}</Button><input ref={r} type="file" hidden accept={accept} multiple={multiple} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f); }} /></>; }
 export function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; label: string; off?: boolean }[] }) { const id = useId(); return <div className="field"><label htmlFor={id}>{label}</label><div className="select"><select id={id} value={value} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.id} value={o.id} disabled={o.off}>{o.label}</option>)}</select><ChevronDown size={16} /></div></div>; }
-export function ModelCard({ m, on, onPick }: { m: Model; on: boolean; onPick: () => void }) { const who = m.provider === 'google' ? 'Google' : 'OpenAI'; return <button type="button" role="radio" aria-checked={on} disabled={!m.ready} onClick={onPick}><b>{m.name}</b><small>{m.strengths}</small><span className="meter">Calidad <i data-n={m.quality} /> Rapidez <i data-n={m.speed} /></span>{!m.ready ? <em>Falta la clave de {who}</em> : m.listed === false && <em>{who} no lo incluye en la lista de tu clave: puede fallar</em>}</button>; }
 export function Field({ label, hint, ...p }: React.InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) { const id = useId(); return <div className="field"><label htmlFor={id}>{label}</label><input id={id} {...p} />{hint && <small>{hint}</small>}</div>; }
 export function Area({ label, hint, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string }) { const id = useId(); return <div className="field"><label htmlFor={id}>{label}</label><textarea id={id} rows={3} {...p} />{hint && <small>{hint}</small>}</div>; }
 export const Tick = () => <Check size={16} strokeWidth={3} />;

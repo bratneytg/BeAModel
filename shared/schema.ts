@@ -3,6 +3,7 @@
  * Todo lo que entra por la API se valida con estas definiciones: lo que no encaja se rechaza.
  */
 import { z } from 'zod';
+import { MODELS, PROVIDERS } from './catalog.ts';
 
 export const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const id = z.string().regex(/^[A-Za-z0-9_-]{8,40}$/);
@@ -42,6 +43,8 @@ const garment = <T extends readonly [string, ...string[]]>(types: T, type: T[num
   z.object({ type: z.enum(types).default(type as never), color: hex.default(color), accent: hex.default('#ffffff'), pattern: z.enum(PATTERNS).default(pattern) }).strict();
 
 export const Look = z.object({
+  /** Pelo y barba como en las fotos. Al elegir un corte o un color pasa a false. */
+  natural: z.boolean().default(true),
   hair: z.object({ style: z.enum(HAIR_STYLES).default('corto'), color: hex.default('#3a2a20'), highlights: hex.nullable().default(null), length: unit.default(0.5), volume: unit.default(0.5) }).strict().prefault({}),
   beard: z.object({ style: z.enum(BEARDS).default('ninguna'), color: hex.default('#3a2a20') }).strict().prefault({}),
   skin: hex.nullable().default(null),
@@ -79,12 +82,12 @@ export const PresetData = z.object({
 export type PresetData = z.infer<typeof PresetData>;
 
 export const EngineCfg = z.object({
-  /** 'privado' = motor 3D propio, nada sale del servidor. 'ia' = proveedor externo. */
-  mode: z.enum(['privado', 'ia']).default('privado'),
+  /** 'privado' = boceto con el motor 3D propio, nada sale del servidor. 'ia' = foto realista de un proveedor externo. */
+  mode: z.enum(['privado', 'ia']).default('ia'),
   model: z.string().max(80).default(''),
   quality: z.enum(['borrador', 'normal', 'alta']).default('normal'),
-  /** Enviar también el render del avatar como guía de pose, ropa y encuadre. */
-  guide: z.boolean().default(true),
+  /** Enviar también el boceto 3D como guía de pose y encuadre. */
+  guide: z.boolean().default(false),
 }).strict();
 
 export const ShootCfg = z.object({
@@ -124,22 +127,28 @@ export const emptyEdit = (): EditDoc => EditDoc.parse({ adjust: neutralAdjust() 
 export const TRANSITIONS = ['corte', 'fundido', 'deslizar', 'zoom', 'cortinilla', 'destello'] as const;
 export const MOTIONS = ['ninguno', 'acercar', 'alejar', 'paneo', 'alterno'] as const;
 export const VideoCfg = z.object({
-  kind: z.enum(['montaje', 'giro', 'ia']),
+  kind: z.enum(['montaje', 'ia']),
   title: z.string().max(80).default(''),
-  photos: z.array(id).max(40).default([]), model: id.nullable().default(null), look: z.unknown().optional(),
+  photos: z.array(id).min(1).max(40),
   aspect: z.enum(['9:16', '1:1', '4:5', '16:9']).default('9:16'), height: z.union([z.literal(720), z.literal(1080)]).default(1080), fps: z.union([z.literal(24), z.literal(30)]).default(30),
   seconds: z.number().min(0.5).max(8).default(2.2), transition: z.enum(TRANSITIONS).default('fundido'), motion: z.enum(MOTIONS).default('alterno'), overlap: z.number().min(0.1).max(1.5).default(0.5),
   music: id.nullable().default(null), aiModel: z.string().max(80).default(''), prompt: z.string().max(1500).default(''),
-  shoot: z.unknown().optional(),
 }).strict();
 export type VideoCfg = z.infer<typeof VideoCfg>;
 
 /* ───────────── Ajustes generales, también por grupos ───────────── */
-export const THEMES = ['ciclorama', 'laboratorio', 'portada', 'gelatina', 'fanzine'] as const;
+export const THEMES = ['ciclorama', 'minimalista', 'noche', 'camara', 'profesional'] as const;
+const Use = z.enum([...PROVIDERS, '']).default('');
 export const UserSettings = z.object({
-  appearance: z.object({ theme: z.enum(THEMES).default('ciclorama'), motion: z.enum(['completa', 'suave', 'ninguna']).default('completa'), density: z.enum(['amplia', 'compacta']).default('amplia') }).strict(),
+  appearance: z.object({ theme: z.enum(THEMES).catch('ciclorama').default('ciclorama'), motion: z.enum(['completa', 'suave', 'ninguna']).default('completa'), density: z.enum(['amplia', 'compacta']).default('amplia') }).strict(),
   privacy: z.object({ externalAllowed: z.boolean().default(false), stripMetadata: z.boolean().default(true), aiLabel: z.boolean().default(true), autoLockMinutes: z.number().int().min(0).max(240).default(0) }).strict(),
-  engine: z.object({ imageModel: z.string().max(80).default(''), videoModel: z.string().max(80).default(''), textModel: z.string().max(80).default(''), quality: z.enum(['borrador', 'normal', 'alta']).default('normal') }).strict(),
+  engine: z.object({
+    /** Qué IA se usa para cada cosa; vacío = la primera con clave. */
+    use: z.object({ image: Use, video: Use, text: Use }).strict().prefault({}),
+    /** Modelo elegido en cada IA: 'google.image' → 'gemini-…'. */
+    models: z.record(z.string().regex(/^(google|openai|xai)\.(image|video|text)$/), z.string().max(80)).default({}),
+    quality: z.enum(['borrador', 'normal', 'alta']).default('normal'),
+  }).strict(),
   output: z.object({ size: z.union([z.literal(1024), z.literal(1536), z.literal(2048)]).default(1536), format: z.enum(['jpeg', 'png', 'webp']).default('jpeg'), exportQuality: z.number().int().min(50).max(100).default(92) }).strict(),
   notifications: z.object({ onFinish: z.boolean().default(true), onError: z.boolean().default(true) }).strict(),
 }).strict();
@@ -147,11 +156,14 @@ export type UserSettings = z.infer<typeof UserSettings>;
 export const parseSettings = (v: unknown): UserSettings => {
   const o = { ...((v as object) ?? {}) } as Record<string, unknown>;
   for (const k of ['appearance', 'privacy', 'engine', 'output', 'notifications']) o[k] ??= {};
-  return UserSettings.parse(o);
+  // Ajustes de antes de poder elegir un modelo por cada IA
+  const e = { ...(o.engine as Record<string, any>) };
+  for (const [old, kind] of [['imageModel', 'image'], ['videoModel', 'video'], ['textModel', 'text']] as const) { const m = MODELS.find((x) => x.id === e[old]); delete e[old]; if (m) { e.models = { [`${m.provider}.${kind}`]: m.id, ...e.models }; e.use = { [kind]: m.provider, ...e.use }; } }
+  o.engine = e; return UserSettings.parse(o);
 };
 
 /* ───────────── Claves de los servicios externos (solo las cambia quien administra) ───────────── */
-export const SERVICES = ['google', 'openai', 'instagram'] as const;
+export const SERVICES = [...PROVIDERS, 'instagram'] as const;
 export type Service = (typeof SERVICES)[number];
 export const KeyInput = z.object({ value: z.string().trim().min(1).max(1000), account: z.string().trim().max(40).default(''), password: z.string().min(1).max(200) }).strict();
 /** ok: comprobada. rechazada: no vale. sin_permiso: existe, pero no deja usar esa API. sin_comprobar: el servicio no contestó. */

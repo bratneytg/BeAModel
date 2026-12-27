@@ -1,4 +1,4 @@
-import type { ImageIn, ImageReq, VideoReq } from './index.ts';
+import type { ImageIn, ImageReq, TextReq, VideoReq } from './index.ts';
 import { BLOCKED, call, httpError } from './index.ts';
 import { key } from '../config.ts';
 import { AppError } from '../errors.ts';
@@ -26,7 +26,7 @@ export async function video(r: VideoReq): Promise<Buffer> {
   for (let i = 0; i < 120; i++) { const s = (await (await call(`${API}/files/${id}`, { headers: head(), signal: r.signal }, 30_000)).json()) as { state?: string }; if (s.state === 'ACTIVE') break; if (s.state === 'FAILED') throw new AppError(502, 'Google no pudo terminar el vídeo.'); await new Promise((x) => setTimeout(x, 5000)); r.signal.throwIfAborted(); }
   const d = await call(`${API}/files/${id}:download?alt=media`, { headers: head(), signal: r.signal }, 300_000); if (!d.ok) throw httpError(d.status, 'Google', ''); return Buffer.from(await d.arrayBuffer());
 }
-export async function text(o: { system: string; prompt: string; images?: ImageIn[]; signal?: AbortSignal; model: string }): Promise<string> {
+export async function text(o: TextReq): Promise<string> {
   const r = await call(`${API}/models/${encodeURIComponent(o.model)}:generateContent`, { method: 'POST', headers: head(), signal: o.signal ?? null, body: JSON.stringify({ systemInstruction: { parts: [{ text: o.system }] }, contents: [{ role: 'user', parts: [{ text: o.prompt }, ...(o.images ?? []).map((i) => ({ inline_data: { mime_type: i.mime, data: i.data.toString('base64') } }))] }], generationConfig: { responseMimeType: 'application/json' } }) }, 90_000);
   const j = (await r.json().catch(() => ({}))) as { error?: { message?: string }; candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] }; if (!r.ok) throw httpError(r.status, 'Google', j.error?.message ?? ''); const t = (j.candidates?.[0]?.content?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join(''); if (!t) throw BLOCKED('Google'); return t;
 }

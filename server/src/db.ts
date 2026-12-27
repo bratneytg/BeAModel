@@ -21,7 +21,12 @@ CREATE TABLE photos(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(i
 CREATE TABLE videos(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,cfg TEXT NOT NULL,asset TEXT REFERENCES assets(id),poster TEXT REFERENCES assets(id),status TEXT NOT NULL,error TEXT,ai INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL);
 CREATE TABLE jobs(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,type TEXT NOT NULL,lane TEXT NOT NULL,title TEXT NOT NULL,status TEXT NOT NULL,progress REAL NOT NULL DEFAULT 0,payload TEXT NOT NULL,error TEXT,attempts INTEGER NOT NULL DEFAULT 0,ref TEXT,created INTEGER NOT NULL,started INTEGER,finished INTEGER);
 CREATE TABLE activity(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,detail TEXT NOT NULL,ip TEXT NOT NULL DEFAULT '',at INTEGER NOT NULL);
-CREATE INDEX i_ph ON photos(user_id,created);CREATE INDEX i_sh ON photos(shoot_id);CREATE INDEX i_jobs ON jobs(status,lane,created);CREATE INDEX i_as ON assets(user_id);CREATE INDEX i_pp ON person_photos(person_id);CREATE INDEX i_ac ON activity(user_id,at);`];
+CREATE INDEX i_ph ON photos(user_id,created);CREATE INDEX i_sh ON photos(shoot_id);CREATE INDEX i_jobs ON jobs(status,lane,created);CREATE INDEX i_as ON assets(user_id);CREATE INDEX i_pp ON person_photos(person_id);CREATE INDEX i_ac ON activity(user_id,at);`, `
+ALTER TABLE photos ADD COLUMN person_id TEXT REFERENCES people(id) ON DELETE CASCADE;
+ALTER TABLE photos ADD COLUMN angle TEXT;
+ALTER TABLE photos ADD COLUMN note TEXT NOT NULL DEFAULT '';
+CREATE INDEX i_pv ON photos(person_id);
+CREATE TABLE extra_models(id TEXT PRIMARY KEY,provider TEXT NOT NULL,kind TEXT NOT NULL,created INTEGER NOT NULL);`];
 const ver = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let i = ver; i < MIGRATIONS.length; i++) { db.exec('BEGIN'); db.exec(MIGRATIONS[i]!); db.exec(`PRAGMA user_version=${i + 1}`); db.exec('COMMIT'); }
 
