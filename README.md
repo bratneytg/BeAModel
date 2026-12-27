@@ -35,6 +35,12 @@ El APK está en [Releases](https://github.com/bratneytg/BeAModel/releases). Al a
 
 Ejecuta `deploy/crear-firma.sh` una vez y guarda sus dos secretos en GitHub. Sin firma propia cada APK se firma distinto y hay que desinstalar la app para actualizarla.
 
+## Sesiones y prompts
+
+- Si escribes en **Texto**, la foto sigue solo eso. Los demás ajustes se ignoran, salvo los que actives en **Usar también**.
+- Bajo la vista previa eliges de qué foto del modelo parte la sesión. En **Auto** la elige la app según la toma.
+- En **Estilos, Inspiración**, **Prompt de una foto** convierte una imagen en un texto que puedes retocar, guardar y volver a usar.
+
 ## Usuarios
 
 En **Ajustes, Usuarios**, quien administra añade cuentas, cambia contraseñas olvidadas, cierra sesiones, bloquea, da la administración o borra. Cada persona tiene su propio espacio y el panel no enseña sus fotos.
@@ -50,15 +56,18 @@ También puedes escribirlas a mano en `data/claves.env`; se cargan solas, sin re
 | `GOOGLE_API_KEY` | Fotos realistas, editar con palabras, vídeo con IA, leer estilos, enriquecer textos |
 | `OPENAI_API_KEY` | Fotos realistas, editar con palabras, leer estilos, enriquecer textos |
 | `XAI_API_KEY` | Grok: lo mismo que Google |
+| `BFL_API_KEY` | FLUX: fotos realistas, editar con palabras |
+| `ANTHROPIC_API_KEY` | Claude: prompts de fotos, leer estilos, enriquecer textos |
+| `MISTRAL_API_KEY` | Mistral: lo mismo que Claude |
 | `INSTAGRAM_TOKEN`, `INSTAGRAM_USER_ID` | Leer el estilo de perfiles profesionales de Instagram |
 
-En cada IA eliges su modelo de fotos, de vídeo y de textos. **Añadir modelo** enseña los nuevos que ofrece tu clave, así que no hace falta actualizar la app cuando sale uno. Añadir otra empresa sí es código: antes hay que comprobar que su filtro no se puede apagar.
+En cada IA eliges su modelo de fotos, de vídeo y de textos. **Añadir modelo** enseña los nuevos que ofrece tu clave, así que no hace falta actualizar la app cuando sale uno. FLUX, Claude y Mistral están en **Añadir otra IA**. Otra empresa distinta sí es código: antes hay que comprobar que su filtro no se puede apagar.
 
 ## Boceto 3D o IA externa
 
 | | Boceto 3D | IA externa |
 |---|---|---|
-| Dónde se procesa | En tu servidor | Google, OpenAI o Grok |
+| Dónde se procesa | En tu servidor | La IA que elijas |
 | Qué se envía fuera | Nada | Hasta 4 imágenes de la persona (fotos y vistas de su modelo) y, si quieres, el boceto |
 | Aspecto | Muñeco 3D sencillo | Fotografía realista |
 | Necesita clave | No | Sí |
@@ -68,7 +77,7 @@ No hay un modelo local que genere fotos realistas de personas, y es a propósito
 ## Límites
 
 - Solo personas adultas y con su permiso. Sin desnudos ni contenido sexual.
-- Del estilo de otras personas se leen color, luz y encuadre. Su cara no se usa, y las fotos sacadas de un enlace no se guardan.
+- Del estilo de otras personas se leen color, luz y encuadre. Su cara no se usa. Las fotos analizadas se quedan guardadas en tu servidor hasta que las borres.
 - Los perfiles de Instagram solo se leen con la API oficial. Los tableros de Pinterest usan su RSS público, que a veces falla: compartir las fotos con la app funciona siempre.
 
 ## Desarrollo

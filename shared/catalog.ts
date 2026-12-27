@@ -65,9 +65,11 @@ export const en = (group: string, key: string) => L[group]?.[key]?.en ?? key;
  * IA externas admitidas. Solo entran proveedores cuyo filtro de contenido no se puede desactivar,
  * y las direcciones son fijas: no hay forma de apuntar esto a un modelo sin filtro desde los ajustes.
  */
-export const PROVIDERS = ['google', 'openai', 'xai'] as const;
+export const PROVIDERS = ['google', 'openai', 'xai', 'bfl', 'anthropic', 'mistral'] as const;
 export type Provider = (typeof PROVIDERS)[number];
-export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', openai: 'OpenAI', xai: 'Grok' };
+export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', openai: 'OpenAI', xai: 'Grok', bfl: 'FLUX', anthropic: 'Claude', mistral: 'Mistral' };
+/** IA opcionales: no salen en Ajustes hasta que se añaden con «Añadir otra IA». */
+export const EXTRA_PROVIDERS: readonly Provider[] = ['bfl', 'anthropic', 'mistral'];
 export const KINDS = ['image', 'video', 'text'] as const;
 export type Kind = (typeof KINDS)[number];
 /** `listed`: si el proveedor lo incluye en la lista de tu clave; null si no se sabe. `custom`: añadido desde el panel. */
@@ -81,6 +83,9 @@ const NOT_TEXT = /image|banana|omni|tts|live|audio|embed|robot|computer|codex|se
 export const kindOf = (p: Provider, id: string): Kind | null => {
   if (p === 'google') return /^gemini-[\w.-]*(image|nano-banana)/.test(id) ? 'image' : /^gemini-omni/.test(id) ? 'video' : /^gemini-[\w.-]*(flash|pro)/.test(id) && !NOT_TEXT.test(id) ? 'text' : null;
   if (p === 'openai') return /^gpt-image-/.test(id) ? 'image' : /^gpt-\d/.test(id) && !NOT_TEXT.test(id) ? 'text' : null;
+  if (p === 'bfl') return null; // FLUX no da lista de modelos: solo se usan los de serie
+  if (p === 'anthropic') return /^claude-[\w-]+$/.test(id) ? 'text' : null;
+  if (p === 'mistral') return /^(mistral-(large|medium|small)|ministral)-/.test(id) && !NOT_TEXT.test(id) ? 'text' : null;
   return /^grok-imagine-image/.test(id) ? 'image' : /^grok-imagine-video/.test(id) ? 'video' : /^grok-\d/.test(id) && !NOT_TEXT.test(id) ? 'text' : null;
 };
 export type EngineChoice = { use: Record<Kind, Provider | ''>; models: Record<string, string> };
@@ -107,4 +112,9 @@ export const MODELS: ModelInfo[] = [
   { id: 'gpt-6-luna', name: 'GPT-6 Luna', provider: 'openai', kind: 'text', strengths: 'El más barato de OpenAI. Sobra para describir estilos.', speed: 3, quality: 2, refs: 4 },
   { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', provider: 'openai', kind: 'text', strengths: 'Más cuidado con los matices.', speed: 2, quality: 3, refs: 4 },
   { id: 'grok-4.7', name: 'Grok 4.7', provider: 'xai', kind: 'text', strengths: 'Describe estilos y mejora prompts.', speed: 2, quality: 3, refs: 4 },
+  { id: 'flux-3-image', name: 'FLUX 3', provider: 'bfl', kind: 'image', strengths: 'De Black Forest Labs. Combina hasta 10 referencias.', speed: 2, quality: 3, refs: 10 },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', provider: 'anthropic', kind: 'text', strengths: 'Lee fotos con detalle y redacta buenos prompts.', speed: 2, quality: 3, refs: 4 },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', provider: 'anthropic', kind: 'text', strengths: 'El más rápido y barato de Claude.', speed: 3, quality: 2, refs: 4 },
+  { id: 'mistral-small-latest', name: 'Mistral Small', provider: 'mistral', kind: 'text', strengths: 'Europeo y económico. También lee fotos.', speed: 3, quality: 2, refs: 4 },
+  { id: 'mistral-large-4-0', name: 'Mistral Large 4', provider: 'mistral', kind: 'text', strengths: 'El más capaz de Mistral.', speed: 2, quality: 3, refs: 4 },
 ];

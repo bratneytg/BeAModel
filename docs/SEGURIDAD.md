@@ -31,5 +31,7 @@ Para orientar tus auditorías: qué se protege, dónde está y qué queda fuera.
 - El filtro de textos es una lista de palabras y se puede esquivar. El límite firme es el filtro del proveedor externo y que el motor local no modela cuerpos desnudos.
 - Quitar una clave no pide contraseña, solo una sesión de administración: molesta, pero no filtra nada.
 - La moderación de Grok actúa en toda petición y no se puede apagar desde la API, pero xAI tuvo que endurecerla en enero de 2026 por retoques sexualizados de personas reales. La app añade su propio filtro de textos y la orden de que la persona salga vestida. Si prefieres no depender de ella, no pongas su clave.
+- La API de FLUX deja graduar su moderación (0 es lo más estricto; de serie, 2). La app la envía siempre en 1, fija en `providers/bfl.ts`, y no hay ajuste para cambiarla.
+- Las fotos de un enlace de inspiración se guardan en tu servidor hasta que borres la inspiración. Solo salen a una IA si pides un prompt de una de ellas.
 - No hay segundo factor. La primera barrera es Tailscale.
-- Lo enviado a Google, OpenAI o Grok queda sujeto a sus condiciones. Cada envío se anota en Ajustes, Privacidad, Actividad.
+- Lo enviado a cada IA queda sujeto a sus condiciones. Cada envío se anota en Ajustes, Privacidad, Actividad.

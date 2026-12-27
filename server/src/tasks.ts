@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { ANGLES, ANGLE_IDS, AvatarData, EditDoc, ShootCfg, angleLabel, buildViewPrompt, chooseModel, viewsFor, VideoCfg, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
+import { ANGLES, ANGLE_IDS, AvatarData, EditDoc, ShootCfg, angleLabel, buildViewPrompt, chooseModel, effective, textRules, useGuide, uses, viewsFor, VideoCfg, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
 import { activity, all, newId, one, run } from './db.ts';
 import { changed } from './events.ts';
 import { define, enqueue, type Ctx } from './jobs.ts';
@@ -54,12 +54,13 @@ define('foto.ia', {
   lane: 'ia',
   async run(p: PhotoJob, c) {
     requireExternal(c.user); const x = shootOf(p, c.user, false), m = pickModel(x.cfg.engine.model, 'image', settingsOf(c.user).engine); guard(x.cfg.prompt, x.cfg.style.descriptor);
-    const bg = !!x.cfg.scene.image && x.cfg.scene.set === 'foto', guide = x.cfg.engine.guide && !!x.av, room = Math.min(4, Math.max(1, m.refs - (bg ? 1 : 0) - (guide ? 1 : 0)));
+    const eff = effective(x.cfg), bg = !!eff.scene.image && eff.scene.set === 'foto', guide = useGuide(x.cfg) && !!x.av, room = Math.min(4, Math.max(1, m.refs - (bg ? 1 : 0) - (guide ? 1 : 0)));
     // Primero fotos de verdad, que mandan en el parecido; luego las vistas del modelo que más se acercan a esta toma
-    const views = viewsFor(x.cfg, x.cfg.acting.poses[x.ph.idx % x.cfg.acting.poses.length]!).map((a) => viewOf(x.person.id, a)).filter(Boolean) as string[], real = refPhotos(x.person.id, Math.max(1, room - Math.min(views.length, room > 3 ? 3 : 2)));
-    const images: { data: Buffer; mime: string }[] = await Promise.all([...real, ...views].slice(0, room).map((a) => small(a, 1280))), n = images.length; if (!n) throw new AppError(409, 'Esta persona no tiene fotos.'); c.progress(0.08);
-    if (guide) images.push({ data: await shot(x, 1024, 8, false, c.signal), mime: 'image/jpeg' }); if (bg) images.push(await small(x.cfg.scene.image!)); c.progress(0.25); activity(c.user, 'envio_externo', `${m.name}: ${n} foto(s) de ${x.person.name} para una sesión`);
-    let b = await generateImage({ model: m.id, prompt: buildPrompt(x.cfg, x.look, x.ph.idx, { guide, background: bg, refs: n }), images, aspect: x.cfg.camera.aspect, size: x.cfg.output.size, quality: x.cfg.engine.quality, signal: c.signal }); if (x.cfg.output.label) b = await stamp(b, c.signal); setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', b, 'ai'), m.name, true);
+    // Si se eligió una foto de partida, esa va delante de todas
+    const base = baseOf(x.person.id, x.cfg.base), left = room - (base ? 1 : 0), other = (a: string | null) => !!a && a !== base, views = viewsFor(eff, eff.acting.poses[x.ph.idx % eff.acting.poses.length]!).map((a) => viewOf(x.person.id, a)).filter(other) as string[], real = refPhotos(x.person.id, 12).filter(other).slice(0, Math.max(1, left - Math.min(views.length, left > 3 ? 3 : 2)));
+    const images: { data: Buffer; mime: string }[] = await Promise.all([...(base ? [base] : []), ...[...real, ...views].slice(0, left)].map((a) => small(a, 1280))), n = images.length; if (!n) throw new AppError(409, 'Esta persona no tiene fotos.'); c.progress(0.08);
+    if (guide) images.push({ data: await shot({ ...x, cfg: eff }, 1024, 8, false, c.signal), mime: 'image/jpeg' }); if (bg) images.push(await small(eff.scene.image!)); c.progress(0.25); activity(c.user, 'envio_externo', `${m.name}: ${n} foto(s) de ${x.person.name} para una sesión`);
+    let b = await generateImage({ model: m.id, prompt: buildPrompt(x.cfg, x.look, x.ph.idx, { guide, background: bg, refs: n, base: !!base }), images, aspect: x.cfg.camera.aspect, size: x.cfg.output.size, quality: x.cfg.engine.quality, signal: c.signal }); if (x.cfg.output.label) b = await stamp(b, c.signal); setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', b, 'ai'), m.name, true);
   }, fail: photoFail,
 });
 
@@ -69,6 +70,8 @@ export const VIEW = `SELECT v.id,v.angle,v.note,v.status,v.error,v.engine,v.crea
 export const viewsOf = (person: string) => all(VIEW + ' ORDER BY v.created', person).map((v) => ({ id: v.id, angle: v.angle, note: v.note, status: v.status, error: v.error, engine: v.engine, created: v.created, photo: v.shown ?? v.id, asset: v.shown ? (one('SELECT asset FROM photos WHERE id=?', v.shown)!.asset as string) : null }));
 const viewOf = (person: string, angle: string) => viewsOf(person).find((v) => v.angle === angle)?.asset ?? null;
 const refPhotos = (person: string, n: number): string[] => { const a = all('SELECT asset_id a,ok FROM person_photos WHERE person_id=? ORDER BY created', person), good = a.filter((x) => x.ok !== 0); return (good.length ? good : a).slice(0, n).map((x) => x.a); };
+/** Archivo de la foto de partida: la versión actual de una vista, o una foto real. null si no se eligió o ya se borró. */
+const baseOf = (person: string, id: string | null): string | null => (!id ? null : viewsOf(person).find((v) => v.id === id)?.asset ?? (one('SELECT asset_id a FROM person_photos WHERE id=? AND person_id=?', id, person)?.a as string | undefined) ?? null);
 type ViewJob = { photo: string; then?: string[] };
 export const startView = (user: string, person: { id: string; name: string }, photo: string, angle: string, note: string, then?: string[]) => enqueue(user, 'perfil', `Modelo de ${person.name}: ${angleLabel(angle, note).toLowerCase()}`, { photo, ...(then?.length ? { then } : {}) }, photo);
 /** Crea o rehace vistas. La de frente va primero y sirve de referencia a las demás, para que todas sean la misma persona. */
@@ -113,10 +116,11 @@ define('foto.prompt', {
 define('inspiracion', {
   lane: 'ia',
   async run(p: { id: string; url?: string }, c) {
-    const x = need(one('SELECT * FROM inspirations WHERE id=? AND user_id=?', p.id, c.user)), st = settingsOf(c.user); let imgs: Buffer[] = [], name = x.name as string;
-    if (p.url) { const l = await imagesFrom(p.url); name = l.name; if (l.direct) imgs = [l.direct]; for (const [i, u] of l.urls.entries()) { c.signal.throwIfAborted(); try { const r = await fetchPublic(u); await sharp(r.body, { limitInputPixels: 6e7 }).metadata(); imgs.push(r.body); } catch { /* una foto suelta puede fallar */ } c.progress(0.1 + (0.6 * i) / l.urls.length); } if (!imgs.length) throw new AppError(422, 'No se pudo descargar ninguna foto de ese enlace.'); } else imgs = await Promise.all((J(x.assets) as string[]).map(readAsset));
-    // De un enlace solo se guarda el estilo: las fotos ajenas se descartan aquí mismo
-    const m = st.privacy.externalAllowed && !p.url ? chooseModel(allModels(), st.engine, 'text') : undefined; if (m) activity(c.user, 'envio_externo', `${m.name}: fotos de inspiración para describir su estilo`); const a = await analyze(imgs, m?.id ?? null, c.signal); run("UPDATE inspirations SET name=?,analysis=?,status='lista',error=NULL WHERE id=?", name, JSON.stringify({ palette: a.palette, summary: a.summary, preset: a.preset }), p.id); changed(c.user, { entity: 'inspiration', id: p.id });
+    const x = need(one('SELECT * FROM inspirations WHERE id=? AND user_id=?', p.id, c.user)), st = settingsOf(c.user); let imgs: Buffer[] = [], name = x.name as string; const kept: string[] = []; try {
+    if (p.url) { const l = await imagesFrom(p.url); name = l.name; const keep = async (b: Buffer) => { const a = await saveImage(c.user, 'inspiracion', b, 'camera', 1600); kept.push(a.id); imgs.push(await readAsset(a.id)); }; if (l.direct) await keep(l.direct); for (const [i, u] of l.urls.entries()) { c.signal.throwIfAborted(); try { await keep((await fetchPublic(u)).body); } catch { /* una foto suelta puede fallar */ } c.progress(0.1 + (0.6 * i) / l.urls.length); } if (!imgs.length) throw new AppError(422, 'No se pudo descargar ninguna foto de ese enlace.'); } else imgs = await Promise.all((J(x.assets) as string[]).map(readAsset));
+    // Las fotos de un enlace se guardan con la inspiración, pero no salen a ninguna IA salvo que se pida un prompt de una de ellas
+    const m = st.privacy.externalAllowed && !p.url ? chooseModel(allModels(), st.engine, 'text') : undefined; if (m) activity(c.user, 'envio_externo', `${m.name}: fotos de inspiración para describir su estilo`); const a = await analyze(imgs, m?.id ?? null, c.signal); c.signal.throwIfAborted(); if (!run("UPDATE inspirations SET name=?,assets=?,analysis=?,status='lista',error=NULL WHERE id=?", name, p.url ? JSON.stringify(kept) : x.assets, JSON.stringify({ palette: a.palette, summary: a.summary, preset: a.preset }), p.id).changes) dropAssets(kept); changed(c.user, { entity: 'inspiration', id: p.id });
+    } catch (e) { dropAssets(kept); throw e; }
   },
   fail(p, user, m) { run("UPDATE inspirations SET status='error',error=? WHERE id=?", m, p.id); changed(user, { entity: 'inspiration', id: p.id }); },
 });
@@ -144,8 +148,8 @@ define('video', {
 
 export function startPhoto(user: string, photo: string, mode: string, name: string) { enqueue(user, mode === 'ia' ? 'foto.ia' : 'foto.local', name, { photo }, photo); }
 export function createShoot(user: string, person: string, name: string, cfg: ShootCfg, look: unknown): string {
-  guard(name, cfg.prompt, cfg.style.descriptor); if (cfg.engine.mode === 'ia') { requireExternal(user); if (!refPhotos(person, 1).length) throw new AppError(409, 'Esta persona no tiene fotos.'); pickModel(cfg.engine.model, 'image', settingsOf(user).engine); } if (cfg.scene.image && !one('SELECT 1 FROM assets WHERE id=? AND user_id=?', cfg.scene.image, user)) throw new AppError(404, 'La foto de fondo ya no existe.');
-  const id = newId(), t = Date.now(), title = name || `${lab('set', cfg.scene.set)}, ${new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'long' })}`; run('INSERT INTO shoots VALUES(?,?,?,?,?,?,?)', id, user, person, title, JSON.stringify(cfg), JSON.stringify(look), t);
+  guard(name, cfg.prompt, cfg.style.descriptor); if (cfg.engine.mode === 'ia') { requireExternal(user); if (!refPhotos(person, 1).length) throw new AppError(409, 'Esta persona no tiene fotos.'); pickModel(cfg.engine.model, 'image', settingsOf(user).engine); } if (cfg.base && !baseOf(person, cfg.base)) throw new AppError(404, 'La foto de partida ya no está. Elige otra.'); if (cfg.scene.image && !one('SELECT 1 FROM assets WHERE id=? AND user_id=?', cfg.scene.image, user)) throw new AppError(404, 'La foto de fondo ya no existe.');
+  const id = newId(), t = Date.now(), title = name || `${!uses(cfg, 'scene') ? cfg.prompt.trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 50) : lab('set', cfg.scene.set)}, ${new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'long' })}`; run('INSERT INTO shoots VALUES(?,?,?,?,?,?,?)', id, user, person, title, JSON.stringify(cfg), JSON.stringify(look), t);
   for (let i = 0; i < cfg.output.count; i++) { const ph = newId(); run("INSERT INTO photos(id,user_id,shoot_id,idx,status,created) VALUES(?,?,?,?,'en_cola',?)", ph, user, id, i, t + i); startPhoto(user, ph, cfg.engine.mode, `${title}: foto ${i + 1} de ${cfg.output.count}`); } changed(user, { entity: 'shoot', id }); return id;
 }
 

@@ -90,7 +90,16 @@ export const EngineCfg = z.object({
   guide: z.boolean().default(false),
 }).strict();
 
+/** Lo que puede acompañar al texto. Si hay texto, cada grupo solo cuenta si se activa a propósito. */
+export const USES = ['scene', 'light', 'camera', 'acting', 'style', 'look', 'guide'] as const;
+export type Use = (typeof USES)[number];
+const off = z.boolean().default(false);
+export const UseCfg = z.object({ scene: off, light: off, camera: off, acting: off, style: off, look: off, guide: off }).strict();
+
 export const ShootCfg = z.object({
+  use: UseCfg.prefault({}),
+  /** Foto del modelo de la que parte la sesión: una vista o una foto real. null = automática. */
+  base: id.nullable().default(null),
   scene: SceneCfg, light: LightCfg, camera: CameraCfg, acting: ActingCfg, style: StyleCfg,
   prompt: z.string().max(2000).default(''), avoid: z.string().max(600).default(''), engine: EngineCfg,
   output: z.object({ count: z.number().int().min(1).max(24).default(4), size: z.union([z.literal(1024), z.literal(1536), z.literal(2048)]).default(1536), label: z.boolean().default(false), vary: unit.default(0.4) }).strict(),
@@ -99,6 +108,17 @@ export type ShootCfg = z.infer<typeof ShootCfg>;
 export const defaultShoot = (): ShootCfg => ShootCfg.parse({
   scene: {}, light: {}, camera: {}, acting: {}, style: {}, engine: {}, output: {},
 });
+
+/** Con texto y foto con IA, manda el texto y los demás ajustes se ignoran salvo los activados. */
+export const textRules = (c: Pick<ShootCfg, 'prompt' | 'engine'>) => c.engine.mode === 'ia' && !!c.prompt.trim();
+export const uses = (c: Pick<ShootCfg, 'prompt' | 'engine' | 'use'>, g: Use) => !textRules(c) || c.use[g];
+export const useGuide = (c: Pick<ShootCfg, 'prompt' | 'engine' | 'use'>) => (textRules(c) ? c.use.guide : c.engine.guide);
+/** La sesión tal como se va a hacer: los grupos ignorados vuelven a su valor neutro. El formato se respeta siempre. */
+export function effective(c: ShootCfg): ShootCfg {
+  if (!textRules(c)) return c;
+  const n = defaultShoot();
+  return { ...c, scene: c.use.scene ? c.scene : n.scene, light: c.use.light ? c.light : n.light, camera: c.use.camera ? c.camera : { ...n.camera, aspect: c.camera.aspect }, acting: c.use.acting ? c.acting : n.acting, style: c.use.style ? c.style : n.style };
+}
 
 /* ───────────── Editor ───────────── */
 const pt = z.tuple([z.number().min(-0.5).max(1.5), z.number().min(-0.5).max(1.5)]);
@@ -146,7 +166,7 @@ export const UserSettings = z.object({
     /** Qué IA se usa para cada cosa; vacío = la primera con clave. */
     use: z.object({ image: Use, video: Use, text: Use }).strict().prefault({}),
     /** Modelo elegido en cada IA: 'google.image' → 'gemini-…'. */
-    models: z.record(z.string().regex(/^(google|openai|xai)\.(image|video|text)$/), z.string().max(80)).default({}),
+    models: z.record(z.string().regex(new RegExp(`^(${PROVIDERS.join('|')})\\.(image|video|text)$`)), z.string().max(80)).default({}),
     quality: z.enum(['borrador', 'normal', 'alta']).default('normal'),
   }).strict(),
   output: z.object({ size: z.union([z.literal(1024), z.literal(1536), z.literal(2048)]).default(1536), format: z.enum(['jpeg', 'png', 'webp']).default('jpeg'), exportQuality: z.number().int().min(50).max(100).default(92) }).strict(),

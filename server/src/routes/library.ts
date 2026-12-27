@@ -1,14 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ANGLE_IDS, Look, PresetData, hex, id as Id, parseLook } from '@beamodel/shared';
-import { all, newId, one, run, type Row } from '../db.ts';
-import { AppError, need } from '../errors.ts';
+import { activity, all, newId, one, run, type Row } from '../db.ts';
+import { AppError, need, notFound } from '../errors.ts';
 import { changed } from '../events.ts';
 import { cancelByRef, enqueue } from '../jobs.ts';
 import { assetOf, dropAssets, pathOf, readAsset, saveImage, saveRaw, sizeOf, stream, thumbOf } from '../storage.ts';
 import { cleanAudio } from '../video.ts';
 import { createModel, guard, requireExternal, settingsOf, startView, viewsOf } from '../tasks.ts';
-import { enrich } from '../style.ts';
+import { enrich, promptFrom } from '../style.ts';
 import { pickModel } from '../providers/index.ts';
 import { checkUrl } from '../links.ts';
 
@@ -16,7 +16,7 @@ const J = JSON.parse, Name = z.string().trim().min(1).max(60);
 export const param = (q: FastifyRequest) => Id.parse((q.params as { id: string }).id);
 export async function files(q: FastifyRequest): Promise<{ buf: Buffer; name: string }[]> { const o: { buf: Buffer; name: string }[] = []; for await (const f of q.files()) o.push({ buf: await f.toBuffer(), name: f.filename }); if (!o.length) throw new AppError(400, 'No llegó ningún archivo.'); return o; }
 export const ownPerson = (u: string, id: string) => need(one('SELECT * FROM people WHERE id=? AND user_id=?', id, u));
-const person = (x: Row) => ({ id: x.id, name: x.name, status: x.status, avatar: x.avatar ? (({ texture, ...a }) => ({ ...a, texture: `/api/assets/${texture}` }))(J(x.avatar)) : null, look: parseLook(J(x.look)), cover: x.cover, views: viewsOf(x.id), created: x.created, updated: x.updated });
+const person = (x: Row) => ({ id: x.id, name: x.name, status: x.status, avatar: x.avatar ? (({ texture, ...a }) => ({ ...a, texture: `/api/assets/${texture}` }))(J(x.avatar)) : null, look: parseLook(J(x.look)), cover: x.cover, views: viewsOf(x.id), refs: all('SELECT id,asset_id asset FROM person_photos WHERE person_id=? ORDER BY created', x.id), created: x.created, updated: x.updated });
 
 export async function libraryRoutes(app: FastifyInstance) {
   /* ── Archivos ── */
@@ -53,9 +53,19 @@ export async function libraryRoutes(app: FastifyInstance) {
   /* ── Inspiración ── */
   const insp = (x: Row) => ({ id: x.id, name: x.name, source: x.source, assets: J(x.assets), analysis: x.analysis ? J(x.analysis) : null, status: x.status, error: x.error, created: x.created }), addInsp = (u: string, name: string, source: string, assets: string[], url?: string) => { const id = newId(); run("INSERT INTO inspirations(id,user_id,name,source,assets,status,created) VALUES(?,?,?,?,?,'analizando',?)", id, u, name.slice(0, 80), source, JSON.stringify(assets), Date.now()); enqueue(u, 'inspiracion', `Leer el estilo de ${name}`, url ? { id, url } : { id }, id); changed(u, { entity: 'inspiration', id }); return id; };
   app.get('/inspirations', async (q) => all('SELECT * FROM inspirations WHERE user_id=? ORDER BY created DESC LIMIT 200', q.user.id).map(insp));
-  app.post('/inspirations', async (q) => { const f = await files(q), a = await Promise.all(f.slice(0, 12).map((x) => saveImage(q.user.id, 'inspiracion', x.buf, 'camera', 1600))); return { id: addInsp(q.user.id, f.length > 1 ? `${f.length} fotos` : 'Una foto', 'fotos', a.map((x) => x.id)) }; });
+  app.post('/inspirations', async (q) => { const f = await files(q), a = await Promise.all(f.slice(0, 12).map((x) => saveImage(q.user.id, 'inspiracion', x.buf, 'camera', 1600))), assets = a.map((x) => x.id); return { id: addInsp(q.user.id, f.length > 1 ? `${f.length} fotos` : 'Una foto', 'fotos', assets), assets }; });
   app.post('/inspirations/link', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (q) => { const { text } = z.object({ text: z.string().trim().min(4).max(2000) }).strict().parse(q.body), url = /https?:\/\/\S+/i.exec(text)?.[0] ?? text, u = checkUrl(url); return { id: addInsp(q.user.id, u.hostname.replace(/^www\./, ''), 'enlace', [], u.href) }; });
   app.post('/inspirations/shoot', async (q) => { const { shoot } = z.object({ shoot: Id }).strict().parse(q.body), s = need(one('SELECT * FROM shoots WHERE id=? AND user_id=?', shoot, q.user.id)), ph = all('SELECT asset FROM photos WHERE shoot_id=? AND asset IS NOT NULL LIMIT 6', shoot); if (!ph.length) throw new AppError(400, 'Esa sesión aún no tiene fotos.'); const copies = await Promise.all(ph.map(async (p) => (await saveImage(q.user.id, 'inspiracion', await readAsset(p.asset), 'camera', 1200)).id)); return { id: addInsp(q.user.id, s.name, 'sesion', copies) }; });
   app.delete('/inspirations/:id', async (q) => { const x = need(one('SELECT * FROM inspirations WHERE id=? AND user_id=?', param(q), q.user.id)); cancelByRef(q.user.id, x.id); run('DELETE FROM inspirations WHERE id=?', x.id); dropAssets(J(x.assets)); changed(q.user.id, { entity: 'inspiration', id: x.id }); return { ok: true }; });
+  /** Prompt a partir de una foto guardada en la inspiración. Se devuelve para revisarlo; guardarlo es otro paso. */
+  app.post('/inspirations/:id/prompt', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (q) => { const x = need(one('SELECT * FROM inspirations WHERE id=? AND user_id=?', param(q), q.user.id)), { asset } = z.object({ asset: Id }).strict().parse(q.body); if (!(J(x.assets) as string[]).includes(asset)) throw new AppError(404, 'Esa foto ya no está.'); requireExternal(q.user.id); const m = pickModel('', 'text', settingsOf(q.user.id).engine); activity(q.user.id, 'envio_externo', `${m.name}: una foto de inspiración para sacar su prompt`); return promptFrom(await readAsset(asset), m.id); });
+
+  /* ── Prompts guardados ── */
+  const T = { name: Name, text: z.string().trim().min(3).max(2000) };
+  app.get('/prompts', async (q) => all('SELECT id,name,text,asset,created FROM prompts WHERE user_id=? ORDER BY created DESC LIMIT 500', q.user.id));
+  // La foto de origen se copia en pequeño: el prompt la conserva aunque se borre la inspiración
+  app.post('/prompts', async (q) => { const b = z.object({ ...T, asset: Id.nullable().default(null) }).strict().parse(q.body); guard(b.name, b.text); if (b.asset && !assetOf(q.user.id, b.asset).mime.startsWith('image/')) throw new AppError(400, 'Eso no es una foto.'); const a = b.asset ? (await saveImage(q.user.id, 'prompt', await readAsset(b.asset), 'camera', 800)).id : null, id = newId(); run('INSERT INTO prompts VALUES(?,?,?,?,?,?)', id, q.user.id, b.name, b.text, a, Date.now()); changed(q.user.id, { entity: 'prompt', id }); return { id }; });
+  app.put('/prompts/:id', async (q) => { const i = param(q), b = z.object(T).strict().parse(q.body); guard(b.name, b.text); if (!run('UPDATE prompts SET name=?,text=? WHERE id=? AND user_id=?', b.name, b.text, i, q.user.id).changes) throw notFound(); changed(q.user.id, { entity: 'prompt', id: i }); return { ok: true }; });
+  app.delete('/prompts/:id', async (q) => { const x = need(one('SELECT id,asset FROM prompts WHERE id=? AND user_id=?', param(q), q.user.id)); run('DELETE FROM prompts WHERE id=?', x.id); dropAssets([x.asset]); changed(q.user.id, { entity: 'prompt', id: x.id }); return { ok: true }; });
   app.post('/prompt/enrich', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (q) => { const b = z.object({ prompt: z.string().trim().min(2).max(2000), context: z.string().max(1500).default('') }).strict().parse(q.body); guard(b.prompt); requireExternal(q.user.id); const m = pickModel('', 'text', settingsOf(q.user.id).engine), out = await enrich(b.prompt, b.context, m.id); guard(out); return { prompt: out }; });
 }

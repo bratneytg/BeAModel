@@ -6,7 +6,7 @@ import { MODELS, kindOf, type Kind, type KeyState, type ModelInfo, type Provider
 import { key, writeKeys, type KeyName } from './config.ts';
 import { AppError } from './errors.ts';
 
-export const SERVICE: Record<Service, { name: string; field: KeyName }> = { google: { name: 'Google', field: 'GOOGLE_API_KEY' }, openai: { name: 'OpenAI', field: 'OPENAI_API_KEY' }, xai: { name: 'Grok', field: 'XAI_API_KEY' }, instagram: { name: 'Instagram', field: 'INSTAGRAM_TOKEN' } };
+export const SERVICE: Record<Service, { name: string; field: KeyName }> = { google: { name: 'Google', field: 'GOOGLE_API_KEY' }, openai: { name: 'OpenAI', field: 'OPENAI_API_KEY' }, xai: { name: 'Grok', field: 'XAI_API_KEY' }, bfl: { name: 'FLUX', field: 'BFL_API_KEY' }, anthropic: { name: 'Claude', field: 'ANTHROPIC_API_KEY' }, mistral: { name: 'Mistral', field: 'MISTRAL_API_KEY' }, instagram: { name: 'Instagram', field: 'INSTAGRAM_TOKEN' } };
 type Check = { state: KeyState; models?: string[] };
 
 /** Modelos que cada proveedor dijo ofrecer a la clave. Solo vale mientras siga puesta esa misma clave. */
@@ -22,10 +22,13 @@ export async function checkKey(s: Service, value: string, account: string): Prom
   const r = s === 'google' ? await ask('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', { 'x-goog-api-key': value })
     : s === 'openai' ? await ask('https://api.openai.com/v1/models', { authorization: `Bearer ${value}` })
     : s === 'xai' ? await ask('https://api.grok.com/v1/models', { authorization: `Bearer ${value}` })
+    : s === 'bfl' ? await ask('https://api.bfl.ai/v1/credits', { 'x-key': value })
+    : s === 'anthropic' ? await ask('https://api.anthropic.com/v1/models?limit=1000', { 'x-api-key': value, 'anthropic-version': '2023-06-01' })
+    : s === 'mistral' ? await ask('https://api.mistral.ai/v1/models', { authorization: `Bearer ${value}` })
     : await ask(`https://graph.facebook.com/v25.0/${account}?fields=username`, { authorization: `Bearer ${value}` });
   if (r.status === 200) return { state: 'ok', models: s === 'google' ? (r.body?.models ?? []).map((m: { name?: string }) => String(m.name ?? '').replace(/^models\//, '')) : s === 'instagram' ? [] : (r.body?.data ?? []).map((m: { id?: string }) => String(m.id ?? '')) };
   // Google y Grok contestan 400 a una clave que no existe; Instagram, 400 con el código 190
-  if (r.status === 401 || (['google', 'xai'].includes(s) && r.status === 400 && /API.KEY/i.test(JSON.stringify(r.body))) || (s === 'instagram' && r.body?.error?.code === 190)) return { state: 'rechazada' };
+  if (r.status === 401 || (s === 'bfl' && r.status === 403) || (['google', 'xai'].includes(s) && r.status === 400 && /API.KEY/i.test(JSON.stringify(r.body))) || (s === 'instagram' && r.body?.error?.code === 190)) return { state: 'rechazada' };
   if (r.status === 403 || r.status === 400) return { state: 'sin_permiso' };
   return { state: 'sin_comprobar' };
 }
@@ -35,7 +38,7 @@ export async function saveKey(s: Service, value: string, account: string): Promi
   // Sin espacios, comillas ni saltos de línea: así no puede colar otra variable en el archivo ni otra cabecera en la petición
   if (!/^[\w.|:=+/~-]{16,600}$/.test(value)) throw new AppError(400, 'Eso no parece una clave. Cópiala entera, sin espacios.', 'formato');
   // Antes de enviarla a nadie: una clave pegada en la casilla de otro servicio acabaría en manos equivocadas
-  const of = /^sk-ant-/.test(value) ? 'Anthropic' : /^xai-/.test(value) ? 'Grok' : /^sk-/.test(value) ? 'OpenAI' : /^AIza/.test(value) ? 'Google' : /^EAA/.test(value) ? 'Instagram' : ''; if (of && of !== SERVICE[s].name) throw new AppError(400, `Esa clave parece de ${of}, no de ${SERVICE[s].name}.`, 'formato');
+  const of = /^sk-ant-/.test(value) ? 'Claude' : /^xai-/.test(value) ? 'Grok' : /^sk-/.test(value) ? 'OpenAI' : /^AIza/.test(value) ? 'Google' : /^EAA/.test(value) ? 'Instagram' : ''; if (of && of !== SERVICE[s].name) throw new AppError(400, `Esa clave parece de ${of}, no de ${SERVICE[s].name}.`, 'formato');
   if (s === 'instagram' && !/^\d{5,30}$/.test(account)) throw new AppError(400, 'El identificador de la cuenta de Instagram son solo números.', 'formato');
   const c = await checkKey(s, value, account); if (c.state === 'rechazada') throw new AppError(400, `${SERVICE[s].name} no reconoce esa clave. No se ha guardado.`, 'rechazada');
   put({ [SERVICE[s].field]: value, ...(s === 'instagram' ? { INSTAGRAM_USER_ID: account } : {}) }); remember(s, value, c); return c.state;

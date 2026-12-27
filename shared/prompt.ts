@@ -1,4 +1,4 @@
-import type { Look, ShootCfg } from './schema.ts';
+import { effective, textRules, uses, type Look, type ShootCfg } from './schema.ts';
 import { en } from './catalog.ts';
 import { SAFETY_LINE } from './guard.ts';
 
@@ -39,21 +39,23 @@ export function describeStyle(c: ShootCfg['style']): string {
   return bits.filter(Boolean).join(', ');
 }
 
-/** Prompt completo para una foto de la sesión. `i` elige la pose. */
-export function buildPrompt(cfg: ShootCfg, look: Look, i: number, opts: { guide: boolean; background: boolean; refs: number }): string {
+/** Prompt completo para una foto de la sesión. `i` elige la pose. Si hay texto, solo entran los ajustes activados a propósito. */
+export function buildPrompt(raw: ShootCfg, look: Look, i: number, opts: { guide: boolean; background: boolean; refs: number; base?: boolean }): string {
+  const cfg = effective(raw), text = textRules(raw), on = (g: Parameters<typeof uses>[1]) => uses(raw, g);
   const s = cfg.scene, l = cfg.light, c = cfg.camera;
   const pose = cfg.acting.poses[i % cfg.acting.poses.length]!;
   const lines = [
     `Create one realistic editorial photograph of the person in the first ${opts.refs} reference photo${opts.refs > 1 ? 's, which all show that same person from different angles' : ''}. Preserve their face, age, skin tone and proportions faithfully; do not beautify or change identity.`,
+    opts.base && opts.refs > 1 ? 'The first reference photo is the starting point chosen for this session: take the person\'s current hair, make-up and overall look from it. The other references only confirm identity.' : '',
+    text ? `Photographer's brief. Follow it exactly, it decides the photo: ${cfg.prompt}\nWhatever the brief does not mention, choose it to suit the brief.` : '',
     opts.guide ? 'The next image is a 3D mock-up: use it only as a guide for pose, framing, garments, hair shape and light direction. Do not copy its rendered look; the result must look like a real camera photo.' : '',
     opts.background ? 'The last image is the location: place the person there with matching perspective, light and shadows.' : '',
-    `Setting: ${en('set', s.set)}${s.set === 'foto' ? '' : `, dominant colour ${colorName(s.color)} with ${colorName(s.accent)} accents`}.`,
-    `Lighting: ${en('light', l.preset)}${l.preset === 'neon' ? ` in ${colorName(l.gelA)} and ${colorName(l.gelB)}` : ''}${l.warmth > 0.25 ? ', warm' : l.warmth < -0.25 ? ', cool' : ''}.`,
-    `Camera: ${en('framing', c.framing)}, ${Math.round(c.lens)}mm lens at f/${c.aperture.toFixed(1)}${Math.abs(c.tilt) > 8 ? (c.tilt > 0 ? ', from slightly above' : ', from a low angle') : ''}${Math.abs(c.roll) > 5 ? ', tilted horizon' : ''}${Math.abs(c.orbit) > 20 ? `, camera moved ${Math.abs(Math.round(c.orbit))} degrees around the person to their ${c.orbit > 0 ? 'left' : 'right'} side` : ''}, aspect ratio ${c.aspect}.`,
-    `Pose: ${en('pose', pose)}. Expression: ${en('expression', cfg.acting.expression)}.`,
-    `Appearance: ${describeLook(look)}.`,
-    describeStyle(cfg.style) ? `Style: ${describeStyle(cfg.style)}.` : '',
-    cfg.prompt ? `Direction from the photographer: ${cfg.prompt}` : '',
+    on('scene') ? `Setting: ${en('set', s.set)}${s.set === 'foto' ? '' : `, dominant colour ${colorName(s.color)} with ${colorName(s.accent)} accents`}.` : '',
+    on('light') ? `Lighting: ${en('light', l.preset)}${l.preset === 'neon' ? ` in ${colorName(l.gelA)} and ${colorName(l.gelB)}` : ''}${l.warmth > 0.25 ? ', warm' : l.warmth < -0.25 ? ', cool' : ''}.` : '',
+    on('camera') ? `Camera: ${en('framing', c.framing)}, ${Math.round(c.lens)}mm lens at f/${c.aperture.toFixed(1)}${Math.abs(c.tilt) > 8 ? (c.tilt > 0 ? ', from slightly above' : ', from a low angle') : ''}${Math.abs(c.roll) > 5 ? ', tilted horizon' : ''}${Math.abs(c.orbit) > 20 ? `, camera moved ${Math.abs(Math.round(c.orbit))} degrees around the person to their ${c.orbit > 0 ? 'left' : 'right'} side` : ''}, aspect ratio ${c.aspect}.` : `Aspect ratio ${c.aspect}.`,
+    on('acting') ? `Pose: ${en('pose', pose)}. Expression: ${en('expression', cfg.acting.expression)}.` : '',
+    on('look') ? `Appearance: ${describeLook(look)}.` : `Hair${opts.base ? ', make-up and clothing as in the first reference photo' : ' as in the reference photos'} unless the brief says otherwise${opts.base ? '' : '; clothing as the brief says, or everyday clothes that suit it'}.`,
+    on('style') && describeStyle(cfg.style) ? `Style: ${describeStyle(cfg.style)}.` : '',
     cfg.avoid ? `Avoid: ${cfg.avoid}` : '',
     cfg.output.count > 1 ? `This is frame ${i + 1} of a series; vary the moment slightly but keep wardrobe, location and light consistent.` : '',
     SAFETY_LINE,
