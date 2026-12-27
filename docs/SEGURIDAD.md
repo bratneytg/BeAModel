@@ -17,6 +17,7 @@ Para orientar tus auditorías: qué se protege, dónde está y qué queda fuera.
 | SSRF en enlaces | Solo https al 443, IP comprobada y fijada, redirecciones revisadas, bloqueo de redes privadas y de Tailscale | `links.ts` |
 | Fuga de claves | Solo en `claves.env` (600); la API dice si existen, nunca su valor; no llegan a Chromium ni a ffmpeg | `config.ts`, `compute.ts` |
 | Cambio de claves con una sesión robada | Solo quien administra y repitiendo su contraseña, con freno a la fuerza bruta; formato estricto para que no cuele otra variable ni otra cabecera; se comprueban solo contra las direcciones oficiales; queda en Actividad | `keys.ts`, `routes/keys.ts` |
+| Abuso del panel de usuarios | Solo quien administra; cambiar una contraseña, dar la administración o borrar exige repetir la propia; nadie puede quitársela a sí mismo; se ven cantidades, no el contenido | `routes/auth.ts` |
 | Modelos añadidos | Solo de proveedores fijos, de familias conocidas y presentes en la lista de la propia clave; no se escribe ningún nombre ni dirección | `catalog.ts`, `routes/keys.ts` |
 | Contenedor | Sin root, solo lectura, sin capacidades, `no-new-privileges`, límites de memoria y procesos | `docker-compose.yml` |
 | Android | Solo https, sin copias de seguridad, puente limitado al origen, sin acceso a archivos, compartir solo acepta `content://` de otras apps | `android/` |

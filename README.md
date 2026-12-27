@@ -35,6 +35,10 @@ El APK está en [Releases](https://github.com/bratneytg/BeAModel/releases). Al a
 
 Ejecuta `deploy/crear-firma.sh` una vez y guarda sus dos secretos en GitHub. Sin firma propia cada APK se firma distinto y hay que desinstalar la app para actualizarla.
 
+## Usuarios
+
+En **Ajustes, Usuarios**, quien administra añade cuentas, cambia contraseñas olvidadas, cierra sesiones, bloquea, da la administración o borra. Cada persona tiene su propio espacio y el panel no enseña sus fotos.
+
 ## Claves de IA
 
 Son opcionales. Ponlas en el panel, en **Ajustes, Modelos de IA**: ahí mismo se comprueban, se permite el envío y se elige el modelo de fotos, de vídeo y de textos. Solo puede cambiarlas quien administra, con su contraseña, y no se vuelven a mostrar.

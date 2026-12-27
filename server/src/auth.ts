@@ -51,14 +51,15 @@ export function openSession(user: string, req: FastifyRequest, rep: FastifyReply
 export type User = { id: string; username: string; role: string; settings: string; session: string };
 declare module 'fastify' { interface FastifyRequest { user: User } }
 export function current(req: FastifyRequest): User | null {
-  const t = req.cookies[name(req)]; if (!t || t.length > 80) return null; const h = sha(t), s = one('SELECT s.id sid,s.seen,u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=?', h); if (!s) return null;
+  const t = req.cookies[name(req)]; if (!t || t.length > 80) return null; const h = sha(t), s = one('SELECT s.id sid,s.seen,u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND u.blocked=0', h); if (!s) return null;
   if (Date.now() - s.seen > LIFE) { run('DELETE FROM sessions WHERE id=?', h); return null; } if (Date.now() - s.seen > 6e4) run('UPDATE sessions SET seen=?,ip=? WHERE id=?', Date.now(), req.ip, h);
   return { id: s.id, username: s.username, role: s.role, settings: s.settings, session: h };
 }
 export function closeSession(req: FastifyRequest, rep: FastifyReply) { const t = req.cookies[name(req)]; if (t) run('DELETE FROM sessions WHERE id=?', sha(t)); rep.clearCookie(name(req), { path: '/', secure: secure(req), sameSite: 'strict', httpOnly: true }); }
 export async function createUser(username: string, pass: string, role: string) { strongEnough(pass, username); if (one('SELECT 1 FROM users WHERE username=?', username)) throw new AppError(409, 'Ese nombre de usuario ya existe.'); const id = newId(); run('INSERT INTO users(id,username,pass,role,created) VALUES(?,?,?,?,?)', id, username, await hashPass(pass), role, Date.now()); return id; }
 export async function login(username: string, pass: string, req: FastifyRequest, rep: FastifyReply) {
-  const k = ['ip:' + req.ip, 'u:' + username.toLowerCase()]; gate(...k); const u = one('SELECT id,pass FROM users WHERE username=?', username), ok = await checkPass(pass, u?.pass ?? DUMMY); // mismo tiempo exista o no el usuario
+  const k = ['ip:' + req.ip, 'u:' + username.toLowerCase()]; gate(...k); const u = one('SELECT id,pass,blocked FROM users WHERE username=?', username), ok = await checkPass(pass, u?.pass ?? DUMMY); // mismo tiempo exista o no el usuario
   if (!u || !ok) { failed(...k); activity(u?.id ?? null, 'acceso_fallido', 'Contraseña incorrecta', req.ip); throw new AppError(401, 'Usuario o contraseña incorrectos.'); }
+  if (u.blocked) throw new AppError(403, 'Esta cuenta está bloqueada. Habla con quien administra el servidor.', 'bloqueada'); // solo se dice a quien acierta la contraseña
   cleared(...k); openSession(u.id, req, rep); activity(u.id, 'acceso', 'Inicio de sesión', req.ip);
 }

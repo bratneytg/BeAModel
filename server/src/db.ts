@@ -26,7 +26,8 @@ ALTER TABLE photos ADD COLUMN person_id TEXT REFERENCES people(id) ON DELETE CAS
 ALTER TABLE photos ADD COLUMN angle TEXT;
 ALTER TABLE photos ADD COLUMN note TEXT NOT NULL DEFAULT '';
 CREATE INDEX i_pv ON photos(person_id);
-CREATE TABLE extra_models(id TEXT PRIMARY KEY,provider TEXT NOT NULL,kind TEXT NOT NULL,created INTEGER NOT NULL);`];
+CREATE TABLE extra_models(id TEXT PRIMARY KEY,provider TEXT NOT NULL,kind TEXT NOT NULL,created INTEGER NOT NULL);`, `
+ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;`];
 const ver = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let i = ver; i < MIGRATIONS.length; i++) { db.exec('BEGIN'); db.exec(MIGRATIONS[i]!); db.exec(`PRAGMA user_version=${i + 1}`); db.exec('COMMIT'); }
 
