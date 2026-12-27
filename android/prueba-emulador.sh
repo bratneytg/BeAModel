@@ -14,5 +14,6 @@ tap "https://servidor.tu-red.ts.net:8446"; sleep 1; adb shell input text "http:/
 adb shell input keyevent 123; for _ in $(seq 24); do adb shell input keyevent 67; done; adb shell input text "https://example.com"; adb shell input keyevent 66; see "Example Domain"
 # compartir un enlace no rompe nada, y sin red sale la pantalla de aviso
 adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://example.com/x" -n app.beamodel/.ShareActivity; sleep 4
-adb shell am force-stop app.beamodel; adb shell svc wifi disable; adb shell svc data disable; sleep 4; adb shell am start -W -n app.beamodel/.MainActivity; see "No se llega a tu servidor"
+adb shell am force-stop app.beamodel; adb shell svc wifi disable; adb shell svc data disable; sleep 4; adb shell pm clear app.beamodel; adb shell am start -W -n app.beamodel/.MainActivity; see "Conecta con tu servidor"
+tap "https://servidor.tu-red.ts.net:8446"; sleep 1; adb shell input text "https://example.org"; adb shell input keyevent 66; see "No se llega a tu servidor"
 if adb logcat -d -b crash | grep -q 'Process: app.beamodel'; then adb logcat -d -b crash | tail -60; exit 1; fi; echo "Sin cierres inesperados."
