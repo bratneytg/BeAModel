@@ -35,6 +35,10 @@ Si una sesión con IA lleva texto, `buildPrompt` solo envía ese texto, el forma
 
 `POST /inspirations/:id/prompt` pide a la IA de textos que describa una foto guardada (lugar, pose, ropa, luz, encuadre; nunca a la persona) y devuelve el prompt para revisarlo. Se guarda aparte, en `prompts`, con una copia pequeña de su foto.
 
+## Retocar con imágenes de apoyo
+
+`POST /photos/:id/prompt` admite `refs`, hasta 4 archivos del usuario. `foto.prompt` separa las que son de la misma persona (sus fotos y vistas) del resto, y `buildEditPrompt` lo dice en el texto: las primeras sirven para el parecido; de las demás solo se toma el detalle pedido, nunca la cara de quien salga.
+
 ## Ambientaciones
 
 Un lugar sin nadie, en la tabla `backdrops`: creado por el trabajo `ambiente` (solo sale el texto; `buildPlacePrompt` en `shared/places.ts` exige siempre un lugar vacío) o importado. En una sesión se usa con `scene.set = 'foto'` y su archivo en `scene.image`. Al borrarla, su archivo pasa a ser suelto, para que «más fotos» siga funcionando en las sesiones que la usan.

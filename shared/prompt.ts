@@ -46,6 +46,17 @@ Piel real, sin cambiar sus rasgos: poros visibles, líneas finas, tono algo desi
 Un lugar vivido: objetos cotidianos, superficies gastadas, roces, cosas sin alinear. Encuadre algo descentrado, con algo cortado en el borde. Sombras, reflejos y perspectiva coherentes con la misma luz.`;
 export const REAL_AVOID = 'luz de estudio, retoque de belleza, piel lisa de plástico, simetría perfecta, desenfoque falso, HDR, resplandor, color de cine, exceso de nitidez, fondo vacío e impecable, letras o carteles ilegibles, dedos de más';
 
+/** Retocar una foto con palabras. Detrás de ella van `own` fotos de la misma persona y `extra` imágenes de apoyo, en ese orden. */
+export function buildEditPrompt(request: string, own = 0, extra = 0): string {
+  const span = (from: number, n: number) => (n === 1 ? `Image ${from}` : `Images ${from} to ${from + n - 1}`), tail = (n: number) => (n === 1 ? 'is' : 'are');
+  return [
+    "Edit the first image as requested, changing only what is asked and keeping the person's identity, face and proportions. Keep its framing, light and everything else identical. The result is the first image corrected, never a collage.",
+    own ? `${span(2, own)} ${tail(own)} of that same person: use them only to correct their likeness, hair or details where the request asks for it.` : '',
+    extra ? `${span(2 + own, extra)} ${tail(extra)} visual reference for the request, such as an object, garment, hairstyle, texture, colour or place: take only the detail that is asked for and adapt it to the light and perspective of the first image. Never copy the face, body or identity of anyone who appears there. The user may call them "imagen 1", "imagen 2" and so on, counting from ${extra === 1 ? 'this one' : 'the first of these'}.` : '',
+    `Request: ${request}`, SAFETY_LINE,
+  ].filter(Boolean).join('\n');
+}
+
 /** Prompt completo para una foto de la sesión. `i` elige la pose. Si hay texto, solo entran los ajustes activados a propósito. */
 export function buildPrompt(raw: ShootCfg, look: Look, i: number, opts: { guide: boolean; background: boolean; refs: number; base?: boolean }): string {
   const cfg = effective(raw), text = textRules(raw), real = text && raw.real, on = (g: Parameters<typeof uses>[1]) => uses(raw, g);
