@@ -13,6 +13,7 @@ import { AppError } from './errors.ts';
 import { authRoutes } from './routes/auth.ts';
 import { keyRoutes } from './routes/keys.ts';
 import { libraryRoutes } from './routes/library.ts';
+import { placeRoutes } from './routes/places.ts';
 import { studioRoutes } from './routes/studio.ts';
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -38,7 +39,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (e.code === 'FST_REQ_FILE_TOO_LARGE' || e.statusCode === 413) return r.status(413).send({ error: `El archivo supera ${config.maxUploadMB} MB.` }); if (e.statusCode && e.statusCode < 500) return r.status(e.statusCode).send({ error: 'Petición no válida.' }); console.error(e); return r.status(500).send({ error: 'Error interno. Vuelve a intentarlo.' });
   });
   app.get('/api/health', async () => ({ ok: true, app: 'beamodel' }));
-  await app.register(authRoutes, { prefix: '/api' }); await app.register(keyRoutes, { prefix: '/api' }); await app.register(libraryRoutes, { prefix: '/api' }); await app.register(studioRoutes, { prefix: '/api' });
+  await app.register(authRoutes, { prefix: '/api' }); await app.register(keyRoutes, { prefix: '/api' }); await app.register(libraryRoutes, { prefix: '/api' }); await app.register(studioRoutes, { prefix: '/api' }); await app.register(placeRoutes, { prefix: '/api' });
   if (existsSync(config.webDir)) { await app.register(statics, { root: config.webDir, wildcard: true, cacheControl: false, setHeaders: (r, p) => { r.header('cache-control', /assets[\\/]/.test(p) ? 'public, max-age=31536000, immutable' : 'no-cache'); } }); }
   app.setNotFoundHandler((q, r) => { if (q.url.startsWith('/api/') || q.method !== 'GET' || /\.\w{2,5}$/.test(q.url.split('?')[0]!) || !existsSync(join(config.webDir, 'index.html'))) return r.status(404).send({ error: 'No existe.' }); return r.header('cache-control', 'no-cache').sendFile('index.html'); });
   return app;

@@ -67,6 +67,7 @@ export const SETS = ['ciclorama', 'estudio_color', 'pliegues', 'geles', 'playa',
 export const LIGHTS = ['suave', 'rembrandt', 'mariposa', 'lateral', 'contraluz', 'clave_alta', 'clave_baja', 'hora_dorada', 'mediodia', 'nublado', 'neon', 'flash'] as const;
 export const FRAMINGS = ['rostro', 'busto', 'medio', 'americano', 'entero', 'amplio'] as const;
 export const ASPECTS = ['1:1', '4:5', '3:4', '2:3', '9:16', '3:2', '16:9'] as const;
+export type Aspect = (typeof ASPECTS)[number];
 export const POSES = ['natural', 'manos_cadera', 'brazos_cruzados', 'mano_barbilla', 'apoyada', 'caminando', 'sentada', 'taburete', 'perfil', 'espalda', 'brazos_arriba', 'mano_pelo', 'bolsillos', 'salto', 'agachada', 'contrapposto'] as const;
 
 export const SceneCfg = z.object({ set: z.enum(SETS).default('ciclorama'), color: hex.default('#c9c6c0'), accent: hex.default('#8a7f74'), image: id.nullable().default(null), detail: unit.default(0.5), haze: unit.default(0.15) }).strict();

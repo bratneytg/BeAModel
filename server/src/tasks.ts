@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { ANGLES, ANGLE_IDS, AvatarData, EditDoc, ShootCfg, angleLabel, buildViewPrompt, chooseModel, effective, textRules, useGuide, uses, viewsFor, VideoCfg, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
+import { ANGLES, ANGLE_IDS, AvatarData, EditDoc, ShootCfg, angleLabel, buildViewPrompt, chooseModel, effective, textRules, useGuide, uses, viewsFor, VideoCfg, buildPlacePrompt, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
 import { activity, all, newId, one, run } from './db.ts';
 import { changed } from './events.ts';
 import { define, enqueue, type Ctx } from './jobs.ts';
@@ -11,6 +11,7 @@ import { AppError, need } from './errors.ts';
 import { dropAssets, pathOf, readAsset, saveImage, saveRaw, type Asset } from './storage.ts';
 import { allModels, generateImage, generateVideo, pickModel } from './providers/index.ts';
 import { analyze } from './style.ts';
+import { syncFolder, toFolder } from './folder.ts';
 import { fetchPublic, fullSize, imagesFrom } from './links.ts';
 import { dims, ffmpeg, montage, poster, workdir, X264 } from './video.ts';
 
@@ -45,11 +46,11 @@ define('portada', { lane: 'local', async run(p: { person: string }, c) { const x
 type PhotoJob = { photo: string };
 const tellPhoto = (user: string, id: string) => { changed(user, { entity: 'photo', id }); const p = one('SELECT person_id FROM photos WHERE id=?', id)?.person_id; if (p) changed(user, { entity: 'person', id: p }); };
 const photoFail = (p: PhotoJob, user: string, m: string) => { const x = one('SELECT asset FROM photos WHERE id=?', p.photo); if (!x) return; run('UPDATE photos SET status=?,error=? WHERE id=?', x.asset ? 'lista' : 'error', m, p.photo); changed(user, { entity: 'photo', id: p.photo }); };
-const setPhoto = (user: string, id: string, a: Asset, engine: string, ai: boolean) => { if (!one('SELECT 1 FROM photos WHERE id=?', id)) { dropAssets([a.id]); return; } run("UPDATE photos SET original=?,asset=?,status='lista',error=NULL,engine=?,ai=? WHERE id=?", a.id, a.id, engine, ai ? 1 : 0, id); tellPhoto(user, id); };
+const setPhoto = async (user: string, id: string, a: Asset, engine: string, ai: boolean) => { if (!one('SELECT 1 FROM photos WHERE id=?', id)) { dropAssets([a.id]); return; } run("UPDATE photos SET original=?,asset=?,status='lista',error=NULL,engine=?,ai=? WHERE id=?", a.id, a.id, engine, ai ? 1 : 0, id); tellPhoto(user, id); await toFolder(user, 'photo', id); };
 function shootOf(p: PhotoJob, user: string, with3d: boolean) { const ph = need(one('SELECT * FROM photos WHERE id=? AND user_id=?', p.photo, user)), s = need(one('SELECT * FROM shoots WHERE id=?', ph.shoot_id)), person = need(one('SELECT * FROM people WHERE id=?', s.person_id)); if (with3d && !person.avatar) throw new AppError(409, 'El boceto 3D de esta persona no está listo.'); const av = person.avatar ? J(person.avatar) : null; run("UPDATE photos SET status='creando' WHERE id=?", p.photo); changed(user, { entity: 'photo', id: p.photo }); return { ph, cfg: ShootCfg.parse(J(s.cfg)), look: parseLook(J(s.look)), person, av }; }
 const stamp = async (b: Buffer, signal: AbortSignal) => { const e = emptyEdit(); e.layers.push({ kind: 'text', id: 'ia', text: 'Imagen creada con IA', font: 'Archivo', size: 0.016, color: '#ffffff', x: 0.5, y: 0.975, rot: 0, opacity: 0.85, shadow: true }); return computeImage('edit', (io) => ({ url: io.data(b), doc: e, mask: null, background: null, max: 4096, type: 'image/jpeg', quality: 0.95 }), signal); };
 const shot = (x: ReturnType<typeof shootOf>, size: number, samples: number, develop: boolean, signal: AbortSignal) => computeImage('shot', (io) => ({ cfg: x.cfg, data: { ...x.av, texture: io.file(pathOf(x.av.texture)) }, look: x.look, index: x.ph.idx, size, samples, background: x.cfg.scene.image ? io.file(pathOf(x.cfg.scene.image), mimeOf(x.cfg.scene.image)) : null, develop }), signal);
-define('foto.local', { lane: 'local', async run(p: PhotoJob, c) { const x = shootOf(p, c.user, true); c.progress(0.2); let b = await shot(x, x.cfg.output.size, SAMPLES[x.cfg.engine.quality], true, c.signal); if (x.cfg.output.label) b = await stamp(b, c.signal); setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', b, '3d'), 'Boceto 3D', false); }, fail: photoFail });
+define('foto.local', { lane: 'local', async run(p: PhotoJob, c) { const x = shootOf(p, c.user, true); c.progress(0.2); let b = await shot(x, x.cfg.output.size, SAMPLES[x.cfg.engine.quality], true, c.signal); if (x.cfg.output.label) b = await stamp(b, c.signal); await setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', b, '3d'), 'Boceto 3D', false); }, fail: photoFail });
 define('foto.ia', {
   lane: 'ia',
   async run(p: PhotoJob, c) {
@@ -60,7 +61,7 @@ define('foto.ia', {
     const base = baseOf(x.person.id, x.cfg.base), left = room - (base ? 1 : 0), other = (a: string | null) => !!a && a !== base, views = viewsFor(eff, eff.acting.poses[x.ph.idx % eff.acting.poses.length]!).map((a) => viewOf(x.person.id, a)).filter(other) as string[], real = refPhotos(x.person.id, 12).filter(other).slice(0, Math.max(1, left - Math.min(views.length, left > 3 ? 3 : 2)));
     const images: { data: Buffer; mime: string }[] = await Promise.all([...(base ? [base] : []), ...[...real, ...views].slice(0, left)].map((a) => small(a, 1280))), n = images.length; if (!n) throw new AppError(409, 'Esta persona no tiene fotos.'); c.progress(0.08);
     if (guide) images.push({ data: await shot({ ...x, cfg: eff }, 1024, 8, false, c.signal), mime: 'image/jpeg' }); if (bg) images.push(await small(eff.scene.image!)); c.progress(0.25); activity(c.user, 'envio_externo', `${m.name}: ${n} foto(s) de ${x.person.name} para una sesión`);
-    let b = await generateImage({ model: m.id, prompt: buildPrompt(x.cfg, x.look, x.ph.idx, { guide, background: bg, refs: n, base: !!base }), images, aspect: x.cfg.camera.aspect, size: x.cfg.output.size, quality: x.cfg.engine.quality, signal: c.signal }); if (x.cfg.output.label) b = await stamp(b, c.signal); setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', b, 'ai'), m.name, true);
+    let b = await generateImage({ model: m.id, prompt: buildPrompt(x.cfg, x.look, x.ph.idx, { guide, background: bg, refs: n, base: !!base }), images, aspect: x.cfg.camera.aspect, size: x.cfg.output.size, quality: x.cfg.engine.quality, signal: c.signal }); if (x.cfg.output.label) b = await stamp(b, c.signal); await setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', b, 'ai'), m.name, true);
   }, fail: photoFail,
 });
 
@@ -99,7 +100,7 @@ define('perfil', {
 
 /* ── Edición ── */
 export async function ensureMask(user: string, photo: string, signal?: AbortSignal): Promise<string> { const x = need(one('SELECT * FROM photos WHERE id=? AND user_id=?', photo, user)); if (x.mask) return x.mask; const b = await computeImage('mask', (io) => ({ url: io.file(pathOf(x.original), mimeOf(x.original)) }), signal), a = await saveImage(user, 'mascara', b); run('UPDATE photos SET mask=? WHERE id=?', a.id, photo); return a.id; }
-define('foto.edicion', { lane: 'local', async run(p: PhotoJob & { doc: unknown }, c) { const x = need(one('SELECT * FROM photos WHERE id=? AND user_id=?', p.photo, c.user)), doc = EditDoc.parse(p.doc), needs = doc.background.mode !== 'original', mask = needs ? await ensureMask(c.user, p.photo, c.signal) : null, bg = doc.background.mode === 'imagen' ? doc.background.image : null, png = doc.background.mode === 'transparente'; const b = await computeImage('edit', (io) => ({ url: io.file(pathOf(x.original), mimeOf(x.original)), doc, mask: mask ? io.file(pathOf(mask), mimeOf(mask)) : null, background: bg ? io.file(pathOf(bg), mimeOf(bg)) : null, max: 4096, type: png ? 'image/png' : 'image/jpeg', quality: 0.95 }), c.signal), a = await saveImage(c.user, 'foto', b, x.ai ? 'ai' : x.engine ? '3d' : 'camera'); if (!one('SELECT 1 FROM photos WHERE id=?', p.photo)) { dropAssets([a.id]); return; } if (x.asset !== x.original) dropAssets([x.asset]); run("UPDATE photos SET asset=?,edit=?,status='lista',error=NULL WHERE id=?", a.id, JSON.stringify(doc), p.photo); tellPhoto(c.user, p.photo); }, fail: photoFail });
+define('foto.edicion', { lane: 'local', async run(p: PhotoJob & { doc: unknown }, c) { const x = need(one('SELECT * FROM photos WHERE id=? AND user_id=?', p.photo, c.user)), doc = EditDoc.parse(p.doc), needs = doc.background.mode !== 'original', mask = needs ? await ensureMask(c.user, p.photo, c.signal) : null, bg = doc.background.mode === 'imagen' ? doc.background.image : null, png = doc.background.mode === 'transparente'; const b = await computeImage('edit', (io) => ({ url: io.file(pathOf(x.original), mimeOf(x.original)), doc, mask: mask ? io.file(pathOf(mask), mimeOf(mask)) : null, background: bg ? io.file(pathOf(bg), mimeOf(bg)) : null, max: 4096, type: png ? 'image/png' : 'image/jpeg', quality: 0.95 }), c.signal), a = await saveImage(c.user, 'foto', b, x.ai ? 'ai' : x.engine ? '3d' : 'camera'); if (!one('SELECT 1 FROM photos WHERE id=?', p.photo)) { dropAssets([a.id]); return; } if (x.asset !== x.original) dropAssets([x.asset]); run("UPDATE photos SET asset=?,edit=?,status='lista',error=NULL WHERE id=?", a.id, JSON.stringify(doc), p.photo); tellPhoto(c.user, p.photo); await toFolder(c.user, 'photo', p.photo); }, fail: photoFail });
 define('foto.prompt', {
   lane: 'ia',
   async run(p: PhotoJob & { from: string; prompt: string; model: string; mask: string | null }, c) {
@@ -108,9 +109,21 @@ define('foto.prompt', {
     activity(c.user, 'envio_externo', `${m.name}: una foto para editarla con texto`); const r = a.w / a.h, asp = [['1:1', 1], ['4:5', 0.8], ['3:4', 0.75], ['2:3', 0.667], ['9:16', 0.5625], ['3:2', 1.5], ['16:9', 1.778], ['4:3', 1.333], ['5:4', 1.25]].reduce((b, x) => (Math.abs(Math.log((x[1] as number) / r)) < Math.abs(Math.log((b[1] as number) / r)) ? x : b))[0] as string;
     const b = await generateImage({ model: m.id, prompt: `Edit the first image as requested, changing only what is asked and keeping the person's identity, face and proportions.\nRequest: ${p.prompt}\n${SAFETY_LINE}`, images: [{ data: img, mime: 'image/png' }], mask, aspect: asp, size: Math.max(a.w, a.h) > 1700 ? 2048 : 1536, quality: 'alta', signal: c.signal });
     let out: Buffer = b; if (mask && p.mask) { const om = (await sharp(b).metadata()), W2 = om.width!, H2 = om.height!, base = await sharp(img).resize(W2, H2, { fit: 'fill' }).toBuffer(), alpha = await sharp(await readAsset(p.mask)).resize(W2, H2, { fit: 'fill' }).greyscale().blur(Math.max(1, W2 / 160)).raw().toBuffer(), over = await sharp(b).removeAlpha().joinChannel(alpha, { raw: { width: W2, height: H2, channels: 1 } }).png().toBuffer(); out = await sharp(base).composite([{ input: over }]).removeAlpha().jpeg({ quality: 96 }).toBuffer(); } // fuera de la máscara queda la foto original, intacta
-    setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', out, 'ai'), m.name, true);
+    await setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', out, 'ai'), m.name, true);
   }, fail: photoFail,
 });
+
+/* ── Ambientaciones: el lugar, sin nadie. Solo sale el texto ── */
+define('ambiente', {
+  lane: 'ia',
+  async run(p: { id: string }, c) {
+    requireExternal(c.user); const x = need(one('SELECT * FROM backdrops WHERE id=? AND user_id=?', p.id, c.user)), cfg = J(x.cfg), m = pickModel(cfg.model, 'image', settingsOf(c.user).engine); guard(x.text); run("UPDATE backdrops SET status='creando' WHERE id=?", x.id); changed(c.user, { entity: 'place', id: x.id }); c.progress(0.15);
+    activity(c.user, 'envio_externo', `${m.name}: un texto para crear una ambientación`); const b = await generateImage({ model: m.id, prompt: buildPlacePrompt({ text: x.text, aspect: cfg.aspect, real: cfg.real }), images: [], aspect: cfg.aspect, size: 2048, quality: 'alta', signal: c.signal }), a = await saveImage(c.user, 'ambiente', b, 'ai');
+    if (!run("UPDATE backdrops SET asset=?,status='lista',error=NULL WHERE id=?", a.id, x.id).changes) { dropAssets([a.id]); return; } changed(c.user, { entity: 'place', id: x.id }); await toFolder(c.user, 'place', x.id);
+  },
+  fail(p, user, m) { run("UPDATE backdrops SET status='error',error=? WHERE id=?", m, p.id); changed(user, { entity: 'place', id: p.id }); },
+});
+define('carpeta', { lane: 'local', run: (_p, c) => syncFolder(c.user, c.signal, c.progress) });
 
 /* ── Inspiración ── */
 define('inspiracion', {
@@ -148,8 +161,8 @@ define('video', {
 
 export function startPhoto(user: string, photo: string, mode: string, name: string) { enqueue(user, mode === 'ia' ? 'foto.ia' : 'foto.local', name, { photo }, photo); }
 export function createShoot(user: string, person: string, name: string, cfg: ShootCfg, look: unknown): string {
-  guard(name, cfg.prompt, cfg.style.descriptor); if (cfg.engine.mode === 'ia') { requireExternal(user); if (!refPhotos(person, 1).length) throw new AppError(409, 'Esta persona no tiene fotos.'); pickModel(cfg.engine.model, 'image', settingsOf(user).engine); } if (cfg.base && !baseOf(person, cfg.base)) throw new AppError(404, 'La foto de partida ya no está. Elige otra.'); if (cfg.scene.image && !one('SELECT 1 FROM assets WHERE id=? AND user_id=?', cfg.scene.image, user)) throw new AppError(404, 'La foto de fondo ya no existe.');
-  const id = newId(), t = Date.now(), title = name || `${!uses(cfg, 'scene') ? cfg.prompt.trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 50) : lab('set', cfg.scene.set)}, ${new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'long' })}`; run('INSERT INTO shoots VALUES(?,?,?,?,?,?,?)', id, user, person, title, JSON.stringify(cfg), JSON.stringify(look), t);
+  guard(name, cfg.prompt, cfg.style.descriptor); if (cfg.engine.mode === 'ia') { requireExternal(user); if (!refPhotos(person, 1).length) throw new AppError(409, 'Esta persona no tiene fotos.'); pickModel(cfg.engine.model, 'image', settingsOf(user).engine); } if (cfg.base && !baseOf(person, cfg.base)) throw new AppError(404, 'La foto de partida ya no está. Elige otra.'); if (cfg.scene.image && !one('SELECT 1 FROM assets WHERE id=? AND user_id=?', cfg.scene.image, user)) throw new AppError(404, 'La ambientación elegida ya no existe. Elige otra.');
+  const id = newId(), t = Date.now(), title = name || `${!uses(cfg, 'scene') ? cfg.prompt.trim().split(/\s+/).slice(0, 6).join(' ').slice(0, 50) : (cfg.scene.image && one('SELECT name FROM backdrops WHERE asset=? AND user_id=?', cfg.scene.image, user)?.name) || lab('set', cfg.scene.set)}, ${new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'long' })}`; run('INSERT INTO shoots VALUES(?,?,?,?,?,?,?)', id, user, person, title, JSON.stringify(cfg), JSON.stringify(look), t);
   for (let i = 0; i < cfg.output.count; i++) { const ph = newId(); run("INSERT INTO photos(id,user_id,shoot_id,idx,status,created) VALUES(?,?,?,?,'en_cola',?)", ph, user, id, i, t + i); startPhoto(user, ph, cfg.engine.mode, `${title}: foto ${i + 1} de ${cfg.output.count}`); } changed(user, { entity: 'shoot', id }); return id;
 }
 

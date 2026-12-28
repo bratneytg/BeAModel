@@ -26,5 +26,8 @@ export type Video = { id: string; name: string; cfg: VideoCfg; asset: string | n
 export type Job = { id: string; type: string; lane: string; title: string; status: string; progress: number; error: string | null; ref: string | null; created: number; finished: number | null };
 export type Providers = Record<Service, boolean> & { models: Model[] };
 /** Prompt guardado. `asset` es la foto de la que salió, si la hay. */
-export type Prompt = { id: string; name: string; text: string; asset: string | null; created: number };
+export type Prompt = { id: string; name: string; text: string; asset: string | null; kind: 'foto' | 'ambiente'; created: number };
+/** Ambientación: un lugar sin nadie. */
+export type Place = { id: string; name: string; text: string; asset: string | null; source: 'ia' | 'importada'; status: string; error: string | null; created: number; w: number | null; h: number | null };
+export type Folder = { available: boolean; path: string; ok: boolean; inner: string };
 export type SettingsRes = { settings: UserSettings; providers: Providers; usage: number };

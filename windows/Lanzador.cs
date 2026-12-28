@@ -16,6 +16,7 @@ static class Lanzador {
     static int Main(string[] a) {
         string op = a.Length > 0 ? a[0] : "";
         if (op == "--salir") { Stop(); return 0; }
+        if (op == "--carpeta") return Folder(a.Length > 1 ? a[1] : "");
         Directory.CreateDirectory(Data);
         string keys = Path.Combine(Data, "claves.env");
         if (!File.Exists(keys)) File.Copy(Path.Combine(Dir, "claves.env.example"), keys);
@@ -47,10 +48,22 @@ static class Lanzador {
         p.EnvironmentVariables["PORT"] = "8770";
         p.EnvironmentVariables["DATA_DIR"] = Data;
         p.EnvironmentVariables["WEB_DIR"] = Path.Combine(Dir, "app\\web\\dist");
+        p.EnvironmentVariables["SAVE_FOLDER"] = "1";
         p.EnvironmentVariables["FFMPEG_PATH"] = Path.Combine(Dir, "ffmpeg.exe");
         p.EnvironmentVariables["LOG_FILE"] = Path.Combine(Data, "registro.txt");
         p.EnvironmentVariables.Remove("NODE_OPTIONS");
         Process.Start(p);
+    }
+
+    // Ventana para elegir carpeta, por delante del panel. Escribe la ruta elegida, o nada si se cancela.
+    static int Folder(string now) {
+        Application.EnableVisualStyles();
+        using (var top = new Form { TopMost = true, ShowInTaskbar = false }) using (var d = new FolderBrowserDialog { Description = "Elige d\u00f3nde guardar las fotos de BeAModel", ShowNewFolderButton = true, SelectedPath = now }) {
+            if (d.ShowDialog(top) != DialogResult.OK) return 0;
+            byte[] b = new System.Text.UTF8Encoding(false).GetBytes(d.SelectedPath);
+            using (var o = Console.OpenStandardOutput()) o.Write(b, 0, b.Length);
+        }
+        return 0;
     }
 
     static void Open() {

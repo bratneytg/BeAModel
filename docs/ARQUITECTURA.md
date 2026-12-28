@@ -35,6 +35,14 @@ Si una sesión con IA lleva texto, `buildPrompt` solo envía ese texto, el forma
 
 `POST /inspirations/:id/prompt` pide a la IA de textos que describa una foto guardada (lugar, pose, ropa, luz, encuadre; nunca a la persona) y devuelve el prompt para revisarlo. Se guarda aparte, en `prompts`, con una copia pequeña de su foto.
 
+## Ambientaciones
+
+Un lugar sin nadie, en la tabla `backdrops`: creado por el trabajo `ambiente` (solo sale el texto; `buildPlacePrompt` en `shared/places.ts` exige siempre un lugar vacío) o importado. En una sesión se usa con `scene.set = 'foto'` y su archivo en `scene.image`. Al borrarla, su archivo pasa a ser suelto, para que «más fotos» siga funcionando en las sesiones que la usan.
+
+## Carpeta de las fotos
+
+En Windows el lanzador pone `SAVE_FOLDER=1` y quien administra puede elegir una carpeta. `folder.ts` deja ahí una copia con nombre legible de cada foto y ambientación creada. `data/media` no se mueve nunca: es lo que garantiza que no se pierda nada. La ventana para elegirla la abre `BeAModel.exe --carpeta`.
+
 ## Cómo se hace el boceto 3D
 
 1. MediaPipe Face Mesh localiza 468 puntos en cada foto (`compute/main.ts`).

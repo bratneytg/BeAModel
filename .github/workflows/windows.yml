@@ -31,6 +31,8 @@ jobs:
             if (-not (Test-Path ([Environment]::GetFolderPath('Desktop') + '\BeAModel.lnk'))) { throw 'falta el icono del escritorio' }
             if (Arranca) { throw 'no arranca' }
             node windows/prueba.mjs
+            # La ventana para elegir carpeta se abre y se queda esperando
+            $v = Start-Process $exe '--carpeta' -PassThru; if ($v.WaitForExit(5000)) { throw 'la ventana de carpeta no se abre' }; $v.Kill()
             Start-Process windows/salida/BeAModel-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
             if (Arranca) { throw 'no arranca tras reinstalar' }
             if ((Invoke-RestMethod http://127.0.0.1:8770/api/auth/state).setup) { throw 'se perdieron los datos al reinstalar' }

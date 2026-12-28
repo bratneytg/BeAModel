@@ -40,6 +40,9 @@ Ejecuta `deploy/crear-firma.sh` una vez y guarda sus dos secretos en GitHub. Sin
 - Si escribes en **Texto**, la foto sigue solo eso. Los demás ajustes se ignoran, salvo los que actives en **Usar también**.
 - **Foto real** añade a tu texto un acabado de foto de móvil: piel sin retocar, luz del sitio y un lugar vivido. Solo escribes la escena.
 - Bajo la vista previa eliges de qué foto del modelo parte la sesión. En **Auto** la elige la app según la toma.
+- En **Estilos, Ambientaciones** creas lugares vacíos con IA o importas fotos. Se eligen en **Sesión, Escenario**, y sirven con cualquier modelo.
+- Al sacar un prompt de una foto eliges **La foto entera** o **Solo la ambientación**.
+- En Windows, **Ajustes, Guardado** elige la carpeta del PC donde se deja una copia de cada foto, por persona y sesión.
 - En **Estilos, Inspiración**, **Prompt de una foto** convierte una imagen en un texto que puedes retocar, guardar y volver a usar.
 
 ## Usuarios

@@ -16,7 +16,7 @@ export const L: Record<string, Record<string, Item>> = {
     arco: { label: 'Arcos', en: 'a minimalist set of plaster arches and steps' },
     invernadero: { label: 'Invernadero', en: 'a glass greenhouse full of large-leaf plants' },
     abstracto: { label: 'Abstracto', en: 'a surreal set of floating geometric shapes' },
-    foto: { label: 'Tu propia foto', en: 'the location shown in the provided background photo' },
+    foto: { label: 'Ambientación', en: 'the location shown in the provided background photo' },
   },
   light: {
     suave: { label: 'Suave', en: 'soft diffused key light from a large softbox' },

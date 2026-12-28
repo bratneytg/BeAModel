@@ -13,6 +13,8 @@ export const config = {
   ffmpeg: env.FFMPEG_PATH ?? 'ffmpeg',
   aiParallel: Math.max(1, Math.min(8, Number(env.AI_PARALLEL ?? 3))),
   maxUploadMB: Number(env.MAX_UPLOAD_MB ?? 25),
+  /** Solo la pone el lanzador de Windows, donde el servidor es el propio PC. */
+  saveFolder: env.SAVE_FOLDER === '1',
   secureCookies: env.INSECURE_COOKIES !== '1',
 };
 for (const d of ['', 'media', 'thumbs', 'tmp']) { const p = join(config.dataDir, d); mkdirSync(p, { recursive: true }); try { chmodSync(p, 0o700); } catch { /* sistemas sin permisos POSIX */ } }

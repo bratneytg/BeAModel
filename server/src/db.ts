@@ -32,7 +32,11 @@ ALTER TABLE users ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;`, `
 CREATE TABLE prompts(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,text TEXT NOT NULL,asset TEXT REFERENCES assets(id) ON DELETE SET NULL,created INTEGER NOT NULL);
 CREATE INDEX i_pr ON prompts(user_id,created);
 UPDATE shoots SET cfg=json_set(cfg,'$.use',json('{"scene":true,"light":true,"camera":true,"acting":true,"style":true,"look":true,"guide":true}'));
-UPDATE shoots SET cfg=json_set(cfg,'$.use.guide',json('false')) WHERE json_extract(cfg,'$.engine.guide') IS NOT 1;`];
+UPDATE shoots SET cfg=json_set(cfg,'$.use.guide',json('false')) WHERE json_extract(cfg,'$.engine.guide') IS NOT 1;`, `
+CREATE TABLE backdrops(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,text TEXT NOT NULL DEFAULT '',cfg TEXT NOT NULL DEFAULT '{}',asset TEXT REFERENCES assets(id) ON DELETE SET NULL,source TEXT NOT NULL,status TEXT NOT NULL,error TEXT,created INTEGER NOT NULL);
+CREATE INDEX i_bd ON backdrops(user_id,created);
+ALTER TABLE prompts ADD COLUMN kind TEXT NOT NULL DEFAULT 'foto';
+ALTER TABLE users ADD COLUMN folder TEXT NOT NULL DEFAULT '';`];
 const ver = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 // Antes de cambiar una base con datos se guarda una copia entera en data/copias. Se conservan las tres últimas.
 if (ver > 0 && ver < MIGRATIONS.length && !process.env.DB_FILE) {
