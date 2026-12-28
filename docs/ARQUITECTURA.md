@@ -41,7 +41,7 @@ Si una sesión con IA lleva texto, `buildPrompt` solo envía ese texto, el forma
 
 ## Ambientaciones
 
-Un lugar sin nadie, en la tabla `backdrops`: creado por el trabajo `ambiente` (solo sale el texto; `buildPlacePrompt` en `shared/places.ts` exige siempre un lugar vacío) o importado. En una sesión se usa con `scene.set = 'foto'` y su archivo en `scene.image`. Al borrarla, su archivo pasa a ser suelto, para que «más fotos» siga funcionando en las sesiones que la usan.
+Un lugar sin nadie, en la tabla `backdrops`: creado por el trabajo `ambiente` (solo sale el texto; `buildPlacePrompt` en `shared/places.ts` exige siempre un lugar vacío) o importado. En una sesión se usa con `scene.set = 'foto'` y su archivo en `scene.image`. Con IA esa foto va la primera y es la que se edita (`placePrompt`): primero se integra a la persona y luego se aplica el texto. Luz y cámara no cuentan salvo que se activen en `cfg.use` (`placeRules`), porque un plano corto con fondo desenfocado hacía que del lugar solo quedara el cielo. Al borrarla, su archivo pasa a ser suelto, para que «más fotos» siga funcionando en las sesiones que la usan.
 
 ## Carpeta de las fotos
 

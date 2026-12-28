@@ -39,10 +39,11 @@ export function describeStyle(c: ShootCfg['style']): string {
   return bits.filter(Boolean).join(', ');
 }
 
+const REAL_PERSON = 'Piel real, sin cambiar sus rasgos: poros visibles, líneas finas, tono algo desigual, un poco de brillo en la nariz y la frente, sin retoque. Asimetría natural en la cara. Pelo con mechones sueltos. Ropa con arrugas y pliegues de verdad. Cuerpo relajado, sin posar, a mitad de un gesto, sin mirar a la cámara.';
 /** «Foto real»: lo que hace que una imagen parezca sacada con un móvil y no en un estudio. El usuario solo escribe la escena. */
 export const REAL_PHOTO = `Acabado de foto real. Si el texto anterior pide otra cosa, manda el texto.
 Foto espontánea hecha con el móvil por alguien conocido, no una sesión de fotos. Cámara principal del móvil, unos 26 mm, casi todo enfocado: el fondo se distingue bien, sin desenfoque artificial. Solo la luz que hay en el sitio, algo desigual, con alguna zona clara un poco quemada y ruido natural en las sombras. Colores neutros, algo apagados, sin filtros.
-Piel real, sin cambiar sus rasgos: poros visibles, líneas finas, tono algo desigual, un poco de brillo en la nariz y la frente, sin retoque. Asimetría natural en la cara. Pelo con mechones sueltos. Ropa con arrugas y pliegues de verdad. Cuerpo relajado, sin posar, a mitad de un gesto, sin mirar a la cámara.
+${REAL_PERSON}
 Un lugar vivido: objetos cotidianos, superficies gastadas, roces, cosas sin alinear. Encuadre algo descentrado, con algo cortado en el borde. Sombras, reflejos y perspectiva coherentes con la misma luz.`;
 export const REAL_AVOID = 'luz de estudio, retoque de belleza, piel lisa de plástico, simetría perfecta, desenfoque falso, HDR, resplandor, color de cine, exceso de nitidez, fondo vacío e impecable, letras o carteles ilegibles, dedos de más';
 
@@ -57,20 +58,47 @@ export function buildEditPrompt(request: string, own = 0, extra = 0): string {
   ].filter(Boolean).join('\n');
 }
 
+/**
+ * Sesión con la foto de un escenario. Es la imagen 1 y la base de la foto: primero se integra a la persona y luego se aplica el texto.
+ * De la sección Escenario no cuenta nada más que esa foto.
+ */
+function placePrompt(cfg: ShootCfg, raw: ShootCfg, look: Look, i: number, opts: { guide: boolean; refs: number; base?: boolean }, pose: string): string {
+  const text = textRules(raw), real = text && raw.real, on = (g: Parameters<typeof uses>[1]) => uses(raw, g), n = opts.refs, c = cfg.camera, l = cfg.light, last = n + 1;
+  return [
+    `Image 1 is a photograph of the setting and it is the canvas: edit it. ${n > 1 ? `Images 2 to ${last} show` : 'Image 2 shows'} the person to add, ${n > 1 ? 'the same person from different angles' : 'for their identity'}.`,
+    `STEP 1, integrate. Put that person inside image 1 and keep the whole place: same camera position, field of view and perspective, with the ground, buildings, furniture, objects, vegetation, horizon and sky all where they are. Do not zoom into one part, do not keep only the sky or the background colours, do not blur it, and do not rebuild it as a different place. If the output format differs from image 1, extend the scene at the edges instead of cropping in.`,
+    'The person stands, sits or walks on a real surface of the place, in the foreground or middle distance, at the true scale given by the objects around them, with contact shadows and with light, colour, reflections, sharpness and grain matching image 1. If anyone already appears in image 1, leave them out.',
+    'Preserve the person\'s face, age, skin tone and proportions faithfully; do not beautify or change identity.',
+    opts.base && n > 1 ? 'Image 2 is the starting point chosen for this session: take the person\'s current hair, make-up and overall look from it. The others only confirm identity.' : '',
+    opts.guide ? `Image ${last + 1} is a 3D mock-up: use it only as a guide for the pose and garments. Ignore its background and framing, and do not copy its rendered look.` : '',
+    on('acting') ? `Pose: ${en('pose', pose)}, adapted to the place. Expression: ${en('expression', cfg.acting.expression)}.` : '',
+    on('look') ? `Appearance: ${describeLook(look)}.` : `Hair${opts.base ? ', make-up and clothing as in image 2' : ' as in the photos of the person'} unless step 2 says otherwise${opts.base ? '' : '; clothing as step 2 says, or everyday clothes that suit the place'}.`,
+    text ? `STEP 2, edit. On that integrated photo, apply this request exactly. It may change the person, the action, the clothes, the light or details of the place, but whatever it does not mention stays as in step 1, and the place stays recognisable as image 1: ${cfg.prompt}` : '',
+    on('light') ? `Relight the scene: ${en('light', l.preset)}${l.preset === 'neon' ? ` in ${colorName(l.gelA)} and ${colorName(l.gelB)}` : ''}${l.warmth > 0.25 ? ', warm' : l.warmth < -0.25 ? ', cool' : ''}.` : '',
+    on('camera') ? `Framing of the person: ${en('framing', c.framing)}, keeping the place visible and recognisable around them.` : '',
+    real ? `Acabado de foto real, hecha con el móvil y no en un estudio. ${REAL_PERSON}` : '',
+    on('style') && describeStyle(cfg.style) ? `Colour treatment: ${describeStyle(cfg.style)}.` : '',
+    `Return one single finished photograph, aspect ratio ${c.aspect}.`,
+    cfg.avoid || real ? `Avoid: ${[cfg.avoid, real ? REAL_AVOID : ''].filter(Boolean).join(', ')}` : '',
+    cfg.output.count > 1 ? `This is frame ${i + 1} of a series; vary the pose and where the person is slightly, but keep wardrobe, place and light consistent.` : '',
+    SAFETY_LINE,
+  ].filter(Boolean).join('\n');
+}
+
 /** Prompt completo para una foto de la sesión. `i` elige la pose. Si hay texto, solo entran los ajustes activados a propósito. */
 export function buildPrompt(raw: ShootCfg, look: Look, i: number, opts: { guide: boolean; background: boolean; refs: number; base?: boolean }): string {
   const cfg = effective(raw), text = textRules(raw), real = text && raw.real, on = (g: Parameters<typeof uses>[1]) => uses(raw, g);
   const s = cfg.scene, l = cfg.light, c = cfg.camera;
   const pose = cfg.acting.poses[i % cfg.acting.poses.length]!;
+  if (opts.background) return placePrompt(cfg, raw, look, i, opts, pose);
   const lines = [
     `Create one realistic ${text ? '' : 'editorial '}photograph of the person in the first ${opts.refs} reference photo${opts.refs > 1 ? 's, which all show that same person from different angles' : ''}. Preserve their face, age, skin tone and proportions faithfully; do not beautify or change identity.`,
     opts.base && opts.refs > 1 ? 'The first reference photo is the starting point chosen for this session: take the person\'s current hair, make-up and overall look from it. The other references only confirm identity.' : '',
     text ? `Photographer's brief. Follow it exactly, it decides the photo: ${cfg.prompt}\nWhatever the brief does not mention, choose it to suit the brief.` : '',
     real ? REAL_PHOTO : '',
     opts.guide ? 'The next image is a 3D mock-up: use it only as a guide for pose, framing, garments, hair shape and light direction. Do not copy its rendered look; the result must look like a real camera photo.' : '',
-    opts.background ? 'The last image is the location: keep it recognisable as that same place and put the person inside it, at a believable scale, with matching perspective, light, shadows and reflections. Ignore anyone who appears in that image.' : '',
     on('scene') ? `Setting: ${en('set', s.set)}${s.set === 'foto' ? '' : `, dominant colour ${colorName(s.color)} with ${colorName(s.accent)} accents`}.` : '',
-    on('light') && !(opts.background && l.preset === 'suave') ? `Lighting: ${en('light', l.preset)}${l.preset === 'neon' ? ` in ${colorName(l.gelA)} and ${colorName(l.gelB)}` : ''}${l.warmth > 0.25 ? ', warm' : l.warmth < -0.25 ? ', cool' : ''}.` : '',
+    on('light') ? `Lighting: ${en('light', l.preset)}${l.preset === 'neon' ? ` in ${colorName(l.gelA)} and ${colorName(l.gelB)}` : ''}${l.warmth > 0.25 ? ', warm' : l.warmth < -0.25 ? ', cool' : ''}.` : '',
     on('camera') ? `Camera: ${en('framing', c.framing)}, ${Math.round(c.lens)}mm lens at f/${c.aperture.toFixed(1)}${Math.abs(c.tilt) > 8 ? (c.tilt > 0 ? ', from slightly above' : ', from a low angle') : ''}${Math.abs(c.roll) > 5 ? ', tilted horizon' : ''}${Math.abs(c.orbit) > 20 ? `, camera moved ${Math.abs(Math.round(c.orbit))} degrees around the person to their ${c.orbit > 0 ? 'left' : 'right'} side` : ''}, aspect ratio ${c.aspect}.` : `Aspect ratio ${c.aspect}.`,
     on('acting') ? `Pose: ${en('pose', pose)}. Expression: ${en('expression', cfg.acting.expression)}.` : '',
     on('look') ? `Appearance: ${describeLook(look)}.` : `Hair${opts.base ? ', make-up and clothing as in the first reference photo' : ' as in the reference photos'} unless the brief says otherwise${opts.base ? '' : '; clothing as the brief says, or everyday clothes that suit it'}.`,

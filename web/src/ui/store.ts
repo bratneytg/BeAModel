@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { SERVICES, UseCfg, chooseModel, defaultShoot, parseSettings, type Kind, type PresetData, type ShootCfg, type UserSettings } from '@beamodel/shared';
+import { ASPECTS, SERVICES, UseCfg, chooseModel, defaultShoot, parseSettings, type Kind, type PresetData, type ShootCfg, type UserSettings } from '@beamodel/shared';
 import { api, ApiError, saver, type Inspiration, type Job, type Person, type Place, type Preset, type Prompt, type Providers, type SettingsRes, type ShootRow, type Video } from './api.ts';
 
 type Toast = { id: number; text: string; kind: 'ok' | 'mal' };
@@ -26,9 +26,11 @@ export const applyPreset = (p: PresetData) => setDraft((d) => { if (p.scene) d.s
   // Un estilo guardado con texto trae activado justo lo que se eligió guardar con él
   if (p.prompt?.trim()) d.use = UseCfg.parse({ scene: !!p.scene, light: !!p.light, camera: !!p.camera, acting: !!p.acting, style: !!p.style }); });
 /** Empieza con un prompt: manda él solo, con todo lo demás sin activar. */
-export const applyPrompt = (text: string) => setDraft((d) => { d.prompt = text; d.use = UseCfg.parse({}); d.engine.mode = 'ia'; });
+export const applyPrompt = (text: string) => setDraft((d) => { d.prompt = text; d.use = UseCfg.parse({ scene: d.scene.set === 'foto' && !!d.scene.image }); d.engine.mode = 'ia'; });
 /** Pone una ambientación de fondo. Con texto, se activa el escenario: elegirla ya es pedir que cuente. */
-export const usePlace = (asset: string) => setDraft((d) => { d.scene.set = 'foto'; d.scene.image = asset; d.use.scene = true; });
+export const usePlace = (asset: string) => setDraft((d) => { d.scene.set = 'foto'; d.scene.image = asset; d.use.scene = true; d.use.light = d.use.camera = false; const p = get().places.find((x) => x.asset === asset), r = p?.w && p.h ? p.w / p.h : 0, num = (a: string) => { const [x, y] = a.split(':').map(Number) as [number, number]; return x / y; };
+  // Mismo formato que la foto, para que no haya que recortarla
+  if (r) d.camera.aspect = ASPECTS.reduce((a, b) => (Math.abs(Math.log(num(b) / r)) < Math.abs(Math.log(num(a) / r)) ? b : a)); });
 /** Texto del lugar que se está describiendo; se conserva al cambiar de pantalla. */
 export const placeText = (t: string) => set({ placeText: t });
 /** Modelo que se usará aquí: el pedido, o el que toque según Ajustes. Solo cuentan los que tienen clave. */

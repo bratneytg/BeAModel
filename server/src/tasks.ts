@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { ANGLES, ANGLE_IDS, AvatarData, EditDoc, ShootCfg, angleLabel, buildViewPrompt, chooseModel, effective, textRules, useGuide, uses, viewsFor, VideoCfg, buildEditPrompt, buildPlacePrompt, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
+import { ANGLES, ANGLE_IDS, AvatarData, EditDoc, ShootCfg, angleLabel, buildViewPrompt, chooseModel, effective, textRules, useGuide, uses, viewsFor, VideoCfg, buildEditPrompt, buildPlaceEdit, buildPlacePrompt, buildPrompt, checkPrompt, emptyEdit, parseLook, parseSettings, SAFETY_LINE, label as lab } from '@beamodel/shared';
 import { activity, all, newId, one, run } from './db.ts';
 import { changed } from './events.ts';
 import { define, enqueue, type Ctx } from './jobs.ts';
@@ -21,6 +21,8 @@ export function requireExternal(user: string) { if (!settingsOf(user).privacy.ex
 export const guard = (...t: (string | undefined | null)[]) => { const g = checkPrompt(...t); if (!g.ok) throw new AppError(422, g.message, g.code); };
 const mimeOf = (id: string) => one('SELECT mime FROM assets WHERE id=?', id)?.mime as string;
 const small = async (id: string, max = 1536) => ({ data: await sharp(await readAsset(id)).resize(max, max, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer(), mime: 'image/jpeg' });
+/** La proporción admitida más parecida a la de una foto. */
+const nearAspect = (r: number) => ['1:1', '4:5', '3:4', '2:3', '9:16', '3:2', '16:9', '4:3', '5:4'].reduce((a, b) => { const k = (x: string) => { const [p, q] = x.split(':').map(Number) as [number, number]; return Math.abs(Math.log(p / q / r)); }; return k(b) < k(a) ? b : a; });
 const SAMPLES = { borrador: 12, normal: 36, alta: 72 } as const;
 
 /* ── Avatar ── */
@@ -60,7 +62,8 @@ define('foto.ia', {
     // Si se eligió una foto de partida, esa va delante de todas
     const base = baseOf(x.person.id, x.cfg.base), left = room - (base ? 1 : 0), other = (a: string | null) => !!a && a !== base, views = viewsFor(eff, eff.acting.poses[x.ph.idx % eff.acting.poses.length]!).map((a) => viewOf(x.person.id, a)).filter(other) as string[], real = refPhotos(x.person.id, 12).filter(other).slice(0, Math.max(1, left - Math.min(views.length, left > 3 ? 3 : 2)));
     const images: { data: Buffer; mime: string }[] = await Promise.all([...(base ? [base] : []), ...[...real, ...views].slice(0, left)].map((a) => small(a, 1280))), n = images.length; if (!n) throw new AppError(409, 'Esta persona no tiene fotos.'); c.progress(0.08);
-    if (guide) images.push({ data: await shot({ ...x, cfg: eff }, 1024, 8, false, c.signal), mime: 'image/jpeg' }); if (bg) images.push(await small(eff.scene.image!)); c.progress(0.25); activity(c.user, 'envio_externo', `${m.name}: ${n} foto(s) de ${x.person.name} para una sesión`);
+    // El escenario va el primero: es la foto que se edita
+    if (guide) images.push({ data: await shot({ ...x, cfg: eff }, 1024, 8, false, c.signal), mime: 'image/jpeg' }); if (bg) images.unshift(await small(eff.scene.image!, 2048)); c.progress(0.25); activity(c.user, 'envio_externo', `${m.name}: ${n} foto(s) de ${x.person.name} para una sesión`);
     let b = await generateImage({ model: m.id, prompt: buildPrompt(x.cfg, x.look, x.ph.idx, { guide, background: bg, refs: n, base: !!base }), images, aspect: x.cfg.camera.aspect, size: x.cfg.output.size, quality: x.cfg.engine.quality, signal: c.signal }); if (x.cfg.output.label) b = await stamp(b, c.signal); await setPhoto(c.user, p.photo, await saveImage(c.user, 'foto', b, 'ai'), m.name, true);
   }, fail: photoFail,
 });
@@ -120,8 +123,8 @@ define('foto.prompt', {
 define('ambiente', {
   lane: 'ia',
   async run(p: { id: string }, c) {
-    requireExternal(c.user); const x = need(one('SELECT * FROM backdrops WHERE id=? AND user_id=?', p.id, c.user)), cfg = J(x.cfg), m = pickModel(cfg.model, 'image', settingsOf(c.user).engine); guard(x.text); run("UPDATE backdrops SET status='creando' WHERE id=?", x.id); changed(c.user, { entity: 'place', id: x.id }); c.progress(0.15);
-    activity(c.user, 'envio_externo', `${m.name}: un texto para crear una ambientación`); const b = await generateImage({ model: m.id, prompt: buildPlacePrompt({ text: x.text, aspect: cfg.aspect, real: cfg.real }), images: [], aspect: cfg.aspect, size: 2048, quality: 'alta', signal: c.signal }), a = await saveImage(c.user, 'ambiente', b, 'ai');
+    requireExternal(c.user); const x = need(one('SELECT * FROM backdrops WHERE id=? AND user_id=?', p.id, c.user)), cfg = J(x.cfg), m = pickModel(cfg.model, 'image', settingsOf(c.user).engine); guard(x.text, cfg.edit); run("UPDATE backdrops SET status='creando' WHERE id=?", x.id); changed(c.user, { entity: 'place', id: x.id }); c.progress(0.15);
+    activity(c.user, 'envio_externo', cfg.from ? `${m.name}: una ambientación para editarla con texto` : `${m.name}: un texto para crear una ambientación`); const from = cfg.from ? need(one('SELECT id,w,h FROM assets WHERE id=? AND user_id=?', cfg.from, c.user)) : null; const b = await generateImage({ model: m.id, prompt: from ? buildPlaceEdit(cfg.edit) : buildPlacePrompt({ text: x.text, aspect: cfg.aspect, real: cfg.real }), images: from ? [await small(from.id, 2048)] : [], aspect: from ? nearAspect(from.w / from.h) : cfg.aspect, size: 2048, quality: 'alta', signal: c.signal }), a = await saveImage(c.user, 'ambiente', b, 'ai');
     if (!run("UPDATE backdrops SET asset=?,status='lista',error=NULL WHERE id=?", a.id, x.id).changes) { dropAssets([a.id]); return; } changed(c.user, { entity: 'place', id: x.id }); await toFolder(c.user, 'place', x.id);
   },
   fail(p, user, m) { run("UPDATE backdrops SET status='error',error=? WHERE id=?", m, p.id); changed(user, { entity: 'place', id: p.id }); },
@@ -170,4 +173,4 @@ export function createShoot(user: string, person: string, name: string, cfg: Sho
 }
 
 /** Limpieza diaria: archivos sueltos (fondos, zonas pintadas, música) que ya no usa nadie. */
-export function sweep() { for (const a of all("SELECT id FROM assets WHERE kind IN('suelta','audio') AND created<?", Date.now() - 90 * 864e5)) { const k = `%${a.id}%`; if (!one('SELECT 1 FROM shoots WHERE cfg LIKE ? UNION SELECT 1 FROM photos WHERE edit LIKE ? UNION SELECT 1 FROM videos WHERE cfg LIKE ? UNION SELECT 1 FROM jobs WHERE payload LIKE ? AND finished IS NULL', k, k, k, k)) dropAssets([a.id]); } }
+export function sweep() { for (const a of all("SELECT id FROM assets WHERE kind IN('suelta','audio') AND created<?", Date.now() - 90 * 864e5)) { const k = `%${a.id}%`; if (!one('SELECT 1 FROM shoots WHERE cfg LIKE ? UNION SELECT 1 FROM backdrops WHERE cfg LIKE ? AND asset IS NULL UNION SELECT 1 FROM photos WHERE edit LIKE ? UNION SELECT 1 FROM videos WHERE cfg LIKE ? UNION SELECT 1 FROM jobs WHERE payload LIKE ? AND finished IS NULL', k, k, k, k, k)) dropAssets([a.id]); } }

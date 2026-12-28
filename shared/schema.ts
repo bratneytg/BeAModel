@@ -114,13 +114,16 @@ export const defaultShoot = (): ShootCfg => ShootCfg.parse({
 
 /** Con texto y foto con IA, manda el texto y los demás ajustes se ignoran salvo los activados. */
 export const textRules = (c: Pick<ShootCfg, 'prompt' | 'engine'>) => c.engine.mode === 'ia' && !!c.prompt.trim();
-export const uses = (c: Pick<ShootCfg, 'prompt' | 'engine' | 'use'>, g: Use) => !textRules(c) || c.use[g];
+/** La foto de un escenario manda sobre la toma: es la base y la persona se integra en ella. */
+export const placeRules = (c: Pick<ShootCfg, 'prompt' | 'engine' | 'use' | 'scene'>) => c.engine.mode === 'ia' && c.scene.set === 'foto' && !!c.scene.image && (!textRules(c) || c.use.scene);
+/** Con la foto de un escenario, su luz y su cámara son las de la foto, salvo que se activen a propósito. */
+export const uses = (c: Pick<ShootCfg, 'prompt' | 'engine' | 'use' | 'scene'>, g: Use) => (textRules(c) || (placeRules(c) && (g === 'light' || g === 'camera')) ? c.use[g] : true);
 export const useGuide = (c: Pick<ShootCfg, 'prompt' | 'engine' | 'use'>) => (textRules(c) ? c.use.guide : c.engine.guide);
 /** La sesión tal como se va a hacer: los grupos ignorados vuelven a su valor neutro. El formato se respeta siempre. */
 export function effective(c: ShootCfg): ShootCfg {
-  if (!textRules(c)) return c;
-  const n = defaultShoot();
-  return { ...c, scene: c.use.scene ? c.scene : n.scene, light: c.use.light ? c.light : n.light, camera: c.use.camera ? c.camera : { ...n.camera, aspect: c.camera.aspect }, acting: c.use.acting ? c.acting : n.acting, style: c.use.style ? c.style : n.style };
+  const place = placeRules(c), n = defaultShoot(); if (!textRules(c) && !place) return c;
+  if (place) { n.camera.framing = 'entero'; n.scene = { ...n.scene, set: 'foto', image: c.scene.image }; } // del escenario solo cuenta su foto
+  return { ...c, scene: !place && uses(c, 'scene') ? c.scene : n.scene, light: uses(c, 'light') ? c.light : n.light, camera: uses(c, 'camera') ? c.camera : { ...n.camera, aspect: c.camera.aspect }, acting: uses(c, 'acting') ? c.acting : n.acting, style: uses(c, 'style') ? c.style : n.style };
 }
 
 /* ───────────── Editor ───────────── */
